@@ -294,6 +294,11 @@ select, input[type='file'] { font: 400 13px var(--font); color: var(--ink); back
 .walkpad .btn { width: 44px; height: 44px; padding: 0; font-size: 15px; border: 1px solid var(--line); }
 #padW { grid-column: 2; grid-row: 1; } #padA { grid-column: 1; grid-row: 2; } #padS { grid-column: 2; grid-row: 2; } #padD { grid-column: 3; grid-row: 2; }
 .walkpad .pad-exit { grid-column: 1 / -1; width: auto; height: auto; padding: 6px 8px; font-size: 11.5px; }
+/* with a mouse and keyboard the arrow keys do the walking, so only "Stop walking" shows */
+@media (hover: hover) and (pointer: fine) {
+  .walkpad { display: block; padding: 6px; }
+  .walkpad > .btn:not(.pad-exit) { display: none; }
+}
 
 .tip { position: absolute; left: 0; top: 0; z-index: 18; pointer-events: none; font: 600 12px var(--font); padding: 5px 9px; border-radius: 8px; background: var(--glass-strong); color: var(--ink); box-shadow: var(--shadow); white-space: nowrap; }
 
