@@ -1,5 +1,5 @@
-// Every study spot can be entered from the 3D campus: open the app in 3D, pick each spot in the 3D page's
-// bottom bar, press Enter on its info card, check the study room opens with its seats, then go back.
+// Every study spot can be entered from the 3D campus: open the app in 3D, pick each spot from the list under
+// the Study chip, press Enter on its info card, check the study room opens with its seats, then go back.
 const puppeteer = require('puppeteer-core');
 const { CHROME_PATH, BASE_URL, CHROME_ARGS } = require('./env.cjs');
 
@@ -42,12 +42,14 @@ async function campusFrame(page) {
       check(!!frame, `3D campus loaded (before ${spot.name})`);
       if (!frame) break;
       const picked = await frame.evaluate((n) => {
+        // the Study chip under the search lists every study spot
+        if (document.getElementById('catList').hidden) document.querySelector('#mapFilter .chip[data-cat="study"]')?.click();
         const b = [...document.querySelectorAll('#spots button')].find((x) => x.textContent.includes(n));
         if (!b) return false;
         b.click();
         return true;
       }, spot.name);
-      check(picked, `${spot.name}: listed in the 3D bottom bar`);
+      check(picked, `${spot.name}: listed under the Study chip`);
       if (!picked) continue;
       await frame.waitForSelector('#info [data-act="enter"]', { visible: true, timeout: 15000 }).catch(() => null);
       const entered = await frame.evaluate(() => {

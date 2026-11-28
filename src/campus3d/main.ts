@@ -356,7 +356,7 @@ function select(p: Place, fly = true): void {
   renderInfo();
   document.querySelectorAll<HTMLButtonElement>('.spot').forEach((s) => s.setAttribute('aria-pressed', String(s.dataset.id === p.id)));
   markDirectory(p.id);
-  showInDock(p);
+  $('spots').querySelector(`.spot[data-id="${CSS.escape(p.id)}"]`)?.scrollIntoView({ block: 'nearest' });
   if (fly) flyToPlace(p);
 }
 
@@ -580,7 +580,6 @@ function setupUi(): void {
 
   setupSearch();
   setupDirectory();
-  setupDock();
   setupPointer();
   setupKeys();
 }
@@ -749,6 +748,7 @@ function setupKeys(): void {
     if (e.key === 'Escape') {
       if (rig.walking) setWalk(false);
       else if (current) clearSelection();
+      else closeCatList();
       closePanels();
       return;
     }
@@ -961,6 +961,7 @@ function toggleDirectory(open?: boolean): void {
   app.classList.toggle('dir-open', show);
   $('btnDir').setAttribute('aria-pressed', String(show));
   if (show) {
+    closeCatList();
     const bottom = Math.round((document.querySelector('.card-title') as HTMLElement).getBoundingClientRect().bottom);
     panel.style.top = bottom + 10 + 'px';
     panel.style.maxHeight = `calc(100vh - ${bottom + 130}px)`;
@@ -969,15 +970,13 @@ function toggleDirectory(open?: boolean): void {
 }
 
 /* ------------------------------------------------------------------ */
-/* bottom bar: every place, one category tab at a time                 */
+/* chips under the search: show one kind of place and list its places  */
 /* ------------------------------------------------------------------ */
-
-let dockTab = 'study';
 
 /** screen boxes of the visible panels, so place names don't hide underneath them */
 function panelBoxes(): number[] {
   const out: number[] = [];
-  for (const sel of ['.card-title', '.maptools', '#dock', '#readout', '#info', '#layersPanel', '#aboutPanel', '#routePanel']) {
+  for (const sel of ['.card-title', '.maptools', '#timecard', '#readout', '#info', '#layersPanel', '#aboutPanel', '#routePanel']) {
     const el = document.querySelector<HTMLElement>(sel);
     if (!el || el.hidden || el.offsetParent === null) continue;
     const r = el.getBoundingClientRect();
@@ -986,16 +985,11 @@ function panelBoxes(): number[] {
   return out;
 }
 
-/** chips under the search that show just one kind of place on the map */
-const MAP_FILTERS = ['all', 'study', 'aca', 'hos', 'food', 'spo', 'svc', 'lmk'];
+const MAP_FILTERS = ['all', 'study', 'aca', 'hos', 'food', 'spo', 'svc', 'res', 'lmk'];
+let mapFilter = 'all';
 
 function setupMapFilter(): void {
   const row = $('mapFilter');
-  const chips: HTMLButtonElement[] = [];
-  const apply = (id: string): void => {
-    labels.filter = id === 'all' ? null : id;
-    for (const c of chips) c.setAttribute('aria-pressed', String(c.dataset.cat === id));
-  };
   for (const id of MAP_FILTERS) {
     const cat = CATEGORIES.find((c) => c.id === id);
     if (!cat) continue;
@@ -1003,125 +997,101 @@ function setupMapFilter(): void {
     b.type = 'button';
     b.className = 'chip';
     b.dataset.cat = id;
-    b.title = id === 'all' ? 'Show every kind of place on the map' : `Show only ${cat.label.toLowerCase()} on the map`;
+    b.title = id === 'all' ? 'Show every kind of place on the map' : `Show and list ${cat.label.toLowerCase()}`;
     b.innerHTML = id === 'all' ? 'All' : `<i aria-hidden="true"></i>${id === 'study' ? 'Study' : cat.label}`;
-    if (id !== 'all') b.style.setProperty('--c', cat.color);
-    b.addEventListener('click', () => apply(id));
+    if (id !== 'all') {
+      b.style.setProperty('--c', cat.color);
+      b.setAttribute('aria-controls', 'catList');
+      b.setAttribute('aria-expanded', 'false');
+    }
+    b.addEventListener('click', () => pickCategory(id));
     row.appendChild(b);
-    chips.push(b);
   }
-  apply('all');
+  $('catClose').addEventListener('click', closeCatList);
+  window.addEventListener('resize', fitCatList);
+  setMapFilter('all');
 }
 
-function setupDock(): void {
-  const tabs = $('dockTabs'), row = $('spots');
-  for (const c of CATEGORIES) {
-    if (c.id === 'all') continue;
-    const n = dirPlaces.filter((p) => p.cat === c.id).length;
-    if (!n) continue;
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'dock-tab';
-    b.id = 'docktab-' + c.id;
-    b.dataset.tab = c.id;
-    b.setAttribute('role', 'tab');
-    b.setAttribute('aria-selected', String(c.id === dockTab));
-    b.setAttribute('aria-controls', 'spots');
-    b.tabIndex = c.id === dockTab ? 0 : -1;
-    b.style.setProperty('--c', c.color);
-    b.innerHTML = `<i aria-hidden="true"></i>${esc(c.label)} <b>${n}</b>`;
-    b.addEventListener('click', () => setDockTab(c.id));
-    tabs.appendChild(b);
-  }
-  tabs.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    const all = [...tabs.querySelectorAll<HTMLButtonElement>('.dock-tab')];
-    const i = all.findIndex((b) => b.dataset.tab === dockTab);
-    const next = all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
-    setDockTab(next.dataset.tab!);
-    next.focus();
-    e.preventDefault();
-  });
-  $('dockPrev').addEventListener('click', () => row.scrollBy({ left: -row.clientWidth * 0.8 }));
-  $('dockNext').addEventListener('click', () => row.scrollBy({ left: row.clientWidth * 0.8 }));
-  // a mouse wheel scrolls these rows sideways
-  for (const el of [row, tabs]) {
-    el.addEventListener('wheel', (e) => {
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-      el.scrollLeft += e.deltaY;
-      e.preventDefault();
-    }, { passive: false });
-  }
-  row.addEventListener('scroll', updateDockArrows);
-  window.addEventListener('resize', updateDockArrows);
-  renderDock();
+function setMapFilter(id: string): void {
+  mapFilter = id;
+  labels.filter = id === 'all' ? null : id;
+  document.querySelectorAll<HTMLButtonElement>('#mapFilter .chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.cat === id)));
 }
 
-function setDockTab(id: string): void {
-  if (id === dockTab) return;
-  dockTab = id;
-  document.querySelectorAll<HTMLButtonElement>('.dock-tab').forEach((b) => {
-    const on = b.dataset.tab === id;
-    b.setAttribute('aria-selected', String(on));
-    b.tabIndex = on ? 0 : -1;
-    if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  });
-  $('spots').setAttribute('aria-labelledby', 'docktab-' + id);
-  renderDock();
+/** a chip shows that kind of place on the map and lists them under the chips; the same chip again turns it off */
+function pickCategory(id: string): void {
+  if (id === 'all' || (id === mapFilter && !$('catList').hidden)) {
+    setMapFilter('all');
+    closeCatList();
+    return;
+  }
+  setMapFilter(id);
+  openCatList(id);
 }
 
-function renderDock(): void {
-  const row = $('spots');
-  row.innerHTML = '';
-  row.scrollLeft = 0;
-  const frag = document.createDocumentFragment();
-  // study spots keep the app's own order, open ones before those opening soon; other tabs are A–Z
-  const list = dockTab === 'study'
+/** study spots keep the app's own order, open ones before those opening soon; other kinds are A–Z */
+function catPlaces(id: string): Place[] {
+  return id === 'study'
     ? [...marks.places.filter((q) => q.kind === 'study'), ...marks.places.filter((q) => q.kind === 'soon')]
-    : dirPlaces.filter((q) => q.cat === dockTab);
-  for (const p of list) {
+    : dirPlaces.filter((q) => q.cat === id);
+}
+
+function openCatList(id: string): void {
+  toggleDirectory(false);
+  const cat = CATEGORIES.find((c) => c.id === id)!;
+  const places = catPlaces(id);
+  $('catTitle').innerHTML = `${esc(cat.label)}<b>${places.length}</b>`;
+  const box = $('spots');
+  box.setAttribute('aria-label', cat.label);
+  box.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  for (const p of places) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'spot';
     b.dataset.id = p.id;
-    b.title = p.name;
+    b.setAttribute('role', 'listitem');
     b.setAttribute('aria-pressed', String(!!current && current.id === p.id));
-    if (p.kind === 'study') b.innerHTML = `<span aria-hidden="true">${p.icon || ''}</span><span>${esc(p.name)}</span><span class="n" hidden></span>`;
-    else if (p.kind === 'soon') b.innerHTML = `<span>${esc(p.name)}</span><span class="soon">${esc(p.badge || 'Soon')}</span>`;
+    if (p.kind === 'study') b.innerHTML = `<span class="ic" aria-hidden="true">${p.icon || ''}</span><span class="nm">${esc(p.name)}</span><span class="n" hidden></span>`;
+    else if (p.kind === 'soon') b.innerHTML = `<span class="ic" aria-hidden="true">${p.icon || ''}</span><span class="nm">${esc(p.name)}</span><span class="soon">${esc(p.badge || 'Soon')}</span>`;
     else {
       b.style.setProperty('--c', CATEGORY_COLOR[p.cat || 'oth'] || '#64748b');
-      b.innerHTML = `<i class="d" aria-hidden="true"></i><span>${esc(p.name)}</span>`;
+      b.innerHTML = `<i class="d" aria-hidden="true"></i><span class="nm">${esc(p.name)}</span>`;
     }
-    b.addEventListener('click', () => select(p));
+    b.addEventListener('click', () => {
+      select(p);
+      // on a phone the list would cover the place's card
+      if (window.innerWidth < 820) closeCatList();
+    });
     frag.appendChild(b);
   }
-  row.appendChild(frag);
+  box.appendChild(frag);
+  box.scrollTop = 0;
   updateSpotCounts();
-  requestAnimationFrame(() => {
-    scrollDockToCurrent(false);
-    updateDockArrows();
-  });
+  $('catList').hidden = false;
+  document.querySelectorAll<HTMLButtonElement>('#mapFilter .chip[aria-controls]').forEach((c) => c.setAttribute('aria-expanded', String(c.dataset.cat === id)));
+  fitCatList();
+  if (current) box.querySelector(`.spot[data-id="${CSS.escape(current.id)}"]`)?.scrollIntoView({ block: 'nearest' });
 }
 
-function updateDockArrows(): void {
-  const row = $('spots');
-  ($('dockPrev') as HTMLButtonElement).disabled = row.scrollLeft <= 2;
-  ($('dockNext') as HTMLButtonElement).disabled = row.scrollLeft + row.clientWidth >= row.scrollWidth - 2;
+function closeCatList(): void {
+  $('catList').hidden = true;
+  document.querySelectorAll<HTMLButtonElement>('#mapFilter .chip[aria-controls]').forEach((c) => c.setAttribute('aria-expanded', 'false'));
 }
 
-function scrollDockToCurrent(smooth = true): void {
-  if (!current) return;
-  const row = $('spots');
-  const chip = row.querySelector<HTMLElement>(`.spot[data-id="${CSS.escape(current.id)}"]`);
-  if (!chip) return;
-  const left = chip.offsetLeft - row.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2;
-  row.scrollTo({ left: Math.max(0, left), behavior: smooth ? 'smooth' : 'auto' });
-}
-
-/** Switches the bar to the place's category and scrolls its chip into view. */
-function showInDock(p: Place): void {
-  if (p.cat && p.cat !== dockTab && dirPlaces.includes(p)) setDockTab(p.cat);
-  else requestAnimationFrame(() => scrollDockToCurrent());
+/** the list stops above whatever sits below it in the corner */
+function fitCatList(): void {
+  const el = $('catList');
+  if (el.hidden) return;
+  const r = el.getBoundingClientRect();
+  let bottom = window.innerHeight - 14;
+  for (const id of ['readout', 'timecard']) {
+    const o = $(id);
+    if (o.offsetParent === null) continue;
+    const b = o.getBoundingClientRect();
+    if (b.left < r.right && b.right > r.left) bottom = Math.min(bottom, b.top - 10);
+  }
+  el.style.maxHeight = Math.max(180, bottom - r.top) + 'px';
 }
 
 /* ------------------------------------------------------------------ */

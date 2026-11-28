@@ -23,6 +23,14 @@
           <div id="qres" class="qres glass" role="listbox" hidden></div>
         </div>
         <div id="mapFilter" class="map-filter" role="group" aria-label="Show on the map"></div>
+        <!-- the places of the chosen chip, listed right under it -->
+        <div id="catList" class="glass cat-list" hidden>
+          <div class="cat-head">
+            <span class="cat-title" id="catTitle"></span>
+            <button id="catClose" class="btn close-sm" type="button" aria-label="Close the list">&times;</button>
+          </div>
+          <div class="cat-items" id="spots" role="list"></div>
+        </div>
       </section>
 
       <!-- top right: one Layers button and one compass -->
@@ -152,20 +160,14 @@
       <!-- bottom right corner: map credits in small print -->
       <div class="attrib" id="attrib">&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors<span id="satCredit"></span></div>
 
-      <!-- bottom: every place by category, and the time of day -->
-      <div class="glass dock" id="dock">
+      <!-- bottom right: the time of day (and the tour's controls while a tour runs) -->
+      <div class="glass timecard" id="timecard">
         <div class="tourbar" id="tourbar" hidden>
           <span id="tourText"></span>
           <span class="spacer"></span>
           <button id="tourPrev" class="btn btn-sm" type="button">Back</button>
           <button id="tourNext" class="btn btn-sm" type="button">Next</button>
           <button id="tourEnd" class="btn btn-sm" type="button">End tour</button>
-        </div>
-        <div class="dock-tabs" id="dockTabs" role="tablist" aria-label="Go to a place by category"></div>
-        <div class="dock-row">
-          <button id="dockPrev" class="dock-arrow" type="button" aria-label="Scroll the place list left">&#8249;</button>
-          <div class="spots" id="spots" role="tabpanel" aria-labelledby="docktab-study"></div>
-          <button id="dockNext" class="dock-arrow" type="button" aria-label="Scroll the place list right">&#8250;</button>
         </div>
         <div class="timebar">
           <span class="clock" id="clock">15:30 IST</span>
