@@ -352,7 +352,7 @@ export function App() {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 w-full h-full relative overflow-hidden flex flex-col">
+      <main className="flex-1 w-full h-full relative overflow-hidden flex flex-col pl-12 sm:pl-16">
         {isAtCampusMap ? (
           <CampusMap
             students={allStudents}
@@ -381,11 +381,12 @@ export function App() {
       </main>
 
       {/* Global Unified Study Timer Utility (Pomodoro, Stopwatch, Study Duration).
-          On the campus map it opens from the timer icon at the top left; in rooms from the pill at the bottom left. */}
-      <FocusTimer currentUser={currentUser} launcher={isAtCampusMap ? 'toolbar' : 'pill'} />
+          It opens from the timer icon in the left navigation rail. */}
+      <FocusTimer currentUser={currentUser} launcher="toolbar" />
 
-      {/* Global Interactive 2.5D Student Avatar Customizer Modal */}
-      {currentUser && (
+      {/* Global Interactive 2.5D Student Avatar Customizer Modal; mounted only while open, so it
+          always starts from the student's current avatar rather than an earlier or cancelled edit */}
+      {currentUser && isAvatarCustomizerOpen && (
         <AvatarCustomizerModal
           isOpen={isAvatarCustomizerOpen}
           initialAvatar={currentUser.avatarConfig}

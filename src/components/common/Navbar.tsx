@@ -7,14 +7,12 @@ import {
   Sunset,
   Moon,
   LogOut,
-  Wifi,
   TrendingUp,
   X,
   Clock,
   Compass,
   Maximize,
   Minimize,
-  ChevronDown,
   Check,
 } from 'lucide-react';
 import type { LocationId, StudentPresence, TimeOfDay } from '../../types/studyverse';
@@ -22,6 +20,7 @@ import { ALL_CAMPUS_NAV_ITEMS, type CampusNavigationItem } from '../../constants
 import { soundService } from '../../services/soundService';
 import { AvatarRenderer } from './AvatarRenderer';
 import { ConnectionModal } from './ConnectionModal';
+import { TimerLauncherButton } from '../study/TimerLauncherButton';
 
 interface NavbarProps {
   currentLocation: LocationId;
@@ -201,87 +200,85 @@ export const Navbar: React.FC<NavbarProps> = ({
     ? {
         name: 'Campus Map',
         icon: '🗺️',
-        count: stats.totalOnline,
       }
     : {
         name: activeStudyLoc?.name || 'Central Library',
         icon: activeStudyLoc?.icon || '🏛️',
-        count: activeStudyLoc ? stats[activeStudyLoc.statKey] : 0,
       };
+
+  // icon buttons in the left navigation rail; each shows its name on hover
+  const railBtn =
+    'relative group w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer text-[#2d5a43] hover:bg-[#e7efe9]';
 
   return (
     <>
+      {/* TOP BAR: only the student's profile, at the left */}
       <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[#faf7f2]/95 border-b border-[#dce7e1] shadow-2xs transition-colors">
-        {/* ROW 1: BRAND LOGO + COMPACT LOCATION SELECTOR + ACTIONS */}
-        {/* full width, so the brand sits at the left edge and the actions at the right edge */}
-        <div className="w-full px-3 sm:px-5 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Left: Brand Logo & Compact Location Dropdown */}
-          <div className="flex items-center gap-1.5 sm:gap-3.5 min-w-0">
-            {/* Logo & Campus Title Button */}
-            <button
-              onClick={() => onNavigate('campus')}
-              className="group flex items-center gap-2 sm:gap-2.5 text-left focus:outline-hidden cursor-pointer shrink-0"
-              title="Return to Campus Map Overview"
+        <div className="w-full px-3 sm:px-4 h-14 flex items-center">
+          <button
+            type="button"
+            onClick={() => {
+              if (onEditAvatar) onEditAvatar();
+              else window.dispatchEvent(new CustomEvent('studyverse:open-avatar-customizer'));
+            }}
+            className="flex items-center gap-2 py-1 pl-1 pr-2.5 rounded-xl hover:bg-[#eaf3ee] transition-all cursor-pointer group text-left"
+            title="Click to customize your student avatar & status"
+          >
+            <div className="relative w-9 h-9 rounded-full overflow-hidden bg-[#e0eee6] border border-[#bcd2c6] group-hover:border-[#2d5a43] flex items-center justify-center shrink-0 shadow-2xs transition-all">
+              <AvatarRenderer config={currentUser.avatarConfig} size="xs" showProp={false} />
+            </div>
+            <div className="flex flex-col text-left min-w-0">
+              <span className="text-sm font-semibold text-[#1f3529] group-hover:text-[#2d5a43] leading-tight truncate max-w-[180px] flex items-center gap-1">
+                <span className="truncate">{currentUser.name}</span>
+                {isDnd && <span title="Do Not Disturb Active" className="text-[11px]">🌙</span>}
+              </span>
+              <span className="text-[10px] text-[#55695d] flex items-center gap-1">
+                <span>Edit Avatar</span>
+                <span className="opacity-0 group-hover:opacity-100 transition-opacity">✏️</span>
+              </span>
+            </div>
+          </button>
+        </div>
+      </header>
+
+      {/* LEFT NAVIGATION RAIL: every other control as an icon */}
+      <nav
+        aria-label="Campus controls"
+        className="fixed left-0 top-14 bottom-0 z-50 w-12 sm:w-16 flex flex-col items-center gap-1 py-3 bg-[#faf7f2]/95 backdrop-blur-md border-r border-[#dce7e1]"
+      >
+        {/* Home: back to the campus map */}
+        <button
+          type="button"
+          onClick={() => onNavigate('campus')}
+          className="relative group w-10 h-10 rounded-xl bg-[#2d5a43] flex items-center justify-center text-white shadow-xs hover:scale-105 transition-transform cursor-pointer mb-1"
+          title="Return to Campus Map Overview"
+        >
+          <span className="text-base">🏛️</span>
+          <span className="rail-tip">Sahej-Shala · Campus Map</span>
+        </button>
+
+        {/* Go to a study place */}
+        <div className="relative" ref={dropdownRef}>
+          <button
+            type="button"
+            data-testid="location-dropdown-trigger"
+            onClick={() => setIsLocationDropdownOpen((prev) => !prev)}
+            aria-expanded={isLocationDropdownOpen}
+            aria-haspopup="listbox"
+            aria-label={`Go to a place (now: ${currentDisplay.name})`}
+            className={`${railBtn} ${isLocationDropdownOpen ? 'bg-[#e5eee8] ring-1 ring-[#2d5a43]/30' : ''}`}
+          >
+            <span className="text-lg leading-none">{currentDisplay.icon}</span>
+            {!isLocationDropdownOpen && <span className="rail-tip">{currentDisplay.name} · go to a place</span>}
+          </button>
+
+          {/* Places menu, opening to the right of the rail */}
+          {isLocationDropdownOpen && (
+            <div
+              role="listbox"
+              aria-label="Campus Destinations"
+              className="absolute left-full ml-3 top-0 w-[calc(100vw-5rem)] xs:w-72 sm:w-80 max-w-xs sm:max-w-none bg-[#fffdfa] border border-[#d6e3db] rounded-2xl shadow-xl z-50 overflow-hidden py-1.5 animate-in fade-in zoom-in-95 duration-150"
             >
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#2d5a43] flex items-center justify-center text-white shadow-xs group-hover:scale-105 transition-transform shrink-0">
-                <span className="font-serif-title text-sm sm:text-base font-bold">🏛️</span>
-              </div>
-              <div className="hidden sm:block">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-serif-title font-bold text-sm sm:text-base tracking-wide text-[#1b3326] group-hover:text-[#2d5a43] transition-colors">
-                    SAHEJ-SHALA
-                  </span>
-                  <span className="hidden md:inline-block text-[10px] bg-[#dbe8e0] text-[#1b432e] font-semibold px-1.5 py-0.2 rounded-md">
-                    IIT MADRAS
-                  </span>
-                </div>
-                <span className="hidden md:block text-[9px] uppercase font-bold tracking-widest text-[#698072]">
-                  Virtual Campus Simulation
-                </span>
-              </div>
-            </button>
-
-            {/* Subtle vertical separator */}
-            <div className="hidden sm:block h-6 w-[1px] bg-[#dbe7e0] shrink-0" />
-
-            {/* Compact Location Dropdown Selector */}
-            <div className="relative" ref={dropdownRef}>
-              <button
-                type="button"
-                data-testid="location-dropdown-trigger"
-                onClick={() => setIsLocationDropdownOpen((prev) => !prev)}
-                aria-expanded={isLocationDropdownOpen}
-                aria-haspopup="listbox"
-                className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-medium transition-all cursor-pointer select-none shrink-0 ${
-                  isLocationDropdownOpen
-                    ? 'bg-[#e5eee8] border-[#2d5a43] text-[#1b3e2b] shadow-xs ring-1 ring-[#2d5a43]/30'
-                    : 'bg-white/90 hover:bg-white border-[#d8e3dc] text-[#2c4033] hover:border-[#b8cfc2] shadow-2xs'
-                }`}
-                title="Click to switch campus location"
-              >
-                <span className="text-sm sm:text-base shrink-0 leading-none">{currentDisplay.icon}</span>
-                <span className="font-serif-title font-semibold text-[#1c3627] truncate max-w-[95px] xs:max-w-[130px] sm:max-w-[200px]">
-                  {currentDisplay.name}
-                </span>
-                {currentDisplay.count > 0 && (
-                  <span className="hidden xs:inline-flex items-center justify-center text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-emerald-100 text-emerald-800 leading-none shrink-0">
-                    {currentDisplay.count}
-                  </span>
-                )}
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-[#5f7568] transition-transform duration-200 shrink-0 ${
-                    isLocationDropdownOpen ? 'rotate-180 text-[#2d5a43]' : ''
-                  }`}
-                />
-              </button>
-
-              {/* Dropdown Menu */}
-              {isLocationDropdownOpen && (
-                <div
-                  role="listbox"
-                  aria-label="Campus Destinations"
-                  className="absolute left-0 top-full mt-2 w-[calc(100vw-24px)] xs:w-72 sm:w-80 max-w-xs sm:max-w-none bg-[#fffdfa] border border-[#d6e3db] rounded-2xl shadow-xl z-50 overflow-hidden py-1.5 animate-in fade-in zoom-in-95 duration-150"
-                >
                   {/* Menu Header */}
                   <div className="px-3.5 py-1.5 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#637b6d] border-b border-[#edf3ef]">
                     <span>Campus Destinations</span>
@@ -397,165 +394,109 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </div>
                   </div>
                 </div>
-              )}
-            </div>
-          </div>
-
-          {/* Right Controls: Ambient Audio, Day/Night Atmosphere, Presence Pill, Profile */}
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-            {/* Live Online Count Badge */}
-            <button
-              onClick={() => setShowConnectionModal(true)}
-              className="hidden xs:flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 rounded-full bg-[#eaf3ee] hover:bg-[#dcefe4] border border-[#c5ddd0] text-xs font-medium text-[#204431] transition-colors cursor-pointer shrink-0"
-              title="Click to view Multiplayer Sync Details"
-            >
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-              </span>
-              <Users className="w-3.5 h-3.5 text-[#2d5a43]" />
-              <span className="font-semibold">{stats.totalOnline}</span>
-              <span className="hidden lg:inline text-[11px] text-[#486b57]">on campus</span>
-              <Wifi className="w-3 h-3 text-[#4f7760] ml-0.5 hidden sm:inline" />
-            </button>
-
-            {/* Ambient Soundscape Controller */}
-            <div className="relative hidden sm:flex items-center">
-              <button
-                onClick={handleToggleSound}
-                onMouseEnter={() => setShowVolumeSlider(true)}
-                className={`p-2 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
-                  isMuted
-                    ? 'bg-[#f4efe8] border-[#e2d6c7] text-[#938576]'
-                    : 'bg-[#e7ece7] border-[#cbded0] text-[#2d5a43]'
-                }`}
-                title={isMuted ? 'Play ambient campus soundscape' : 'Mute ambient soundscape'}
-              >
-                {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              </button>
-
-              {/* Volume Popover */}
-              {showVolumeSlider && (
-                <div
-                  onMouseLeave={() => setShowVolumeSlider(false)}
-                  className="absolute top-12 right-0 p-3 bg-[#fffdf9] rounded-xl border border-[#d5e2d9] shadow-lg flex flex-col gap-2 z-50 w-36 animate-in fade-in"
-                >
-                  <div className="flex justify-between items-center text-[10px] text-[#4d6657] font-medium">
-                    <span>Campus Audio</span>
-                    <span>{Math.round(volume * 100)}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={volume}
-                    onChange={handleVolumeChange}
-                    className="w-full accent-[#2d5a43] cursor-pointer"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Do Not Disturb (DND) Toggle */}
-            <button
-              onClick={onToggleDnd}
-              type="button"
-              className={`px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition-all cursor-pointer ${
-                isDnd
-                  ? 'bg-[#253f31] text-amber-200 border-[#1a2d23] shadow-xs ring-1 ring-amber-300/40'
-                  : 'bg-[#f4efe8] hover:bg-[#eae3d9] border-[#e2d6c7] text-[#635546]'
-              }`}
-              title={
-                isDnd
-                  ? 'Do Not Disturb is ON — Enjoy studying alongside others without interruptions. Click to turn OFF.'
-                  : 'Do Not Disturb — Enjoy studying alongside others without interruptions. Click to turn ON.'
-              }
-              aria-label="Toggle Do Not Disturb Mode"
-            >
-              <Moon className={`w-3.5 h-3.5 ${isDnd ? 'fill-amber-300 text-amber-300' : 'text-[#7a6a57]'}`} />
-              <span className="text-[11px] font-bold">
-                {isDnd ? 'DND On' : 'DND'}
-              </span>
-            </button>
-
-            {/* Study Statistics Shortcut Button */}
-            <button
-              onClick={() => {
-                window.dispatchEvent(new CustomEvent('studyverse:open-timer-stats'));
-              }}
-              type="button"
-              className="hidden sm:flex px-2 sm:px-2.5 py-1.5 rounded-xl border bg-[#fbf8f3] hover:bg-[#ede5d8] border-[#ded3c2] text-[#4d4033] transition-colors cursor-pointer items-center gap-1.5"
-              title="Open Study Statistics & Focus Breakdown"
-              aria-label="Open Study Statistics"
-            >
-              <TrendingUp className="w-3.5 h-3.5 text-[#2d5a43]" />
-              <span className="hidden md:inline text-[11px] font-bold text-[#2d5a43]">Stats</span>
-            </button>
-
-            {/* Day / Sunset / Night Toggle */}
-            <button
-              onClick={cycleTimeOfDay}
-              className="hidden sm:block p-2 rounded-xl bg-[#f4efe8] hover:bg-[#eae3d9] border border-[#e2d6c7] text-[#6d5f50] transition-colors cursor-pointer"
-              title={`Campus Atmosphere: ${timeOfDay.toUpperCase()} (Click to toggle)`}
-            >
-              {timeOfDay === 'day' && <Sun className="w-4 h-4 text-amber-600" />}
-              {timeOfDay === 'sunset' && <Sunset className="w-4 h-4 text-rose-500" />}
-              {timeOfDay === 'night' && <Moon className="w-4 h-4 text-indigo-500" />}
-            </button>
-
-            {/* Native Fullscreen Mode Toggle */}
-            <button
-              onClick={handleToggleFullscreen}
-              className="hidden sm:block p-2 rounded-xl bg-[#f4efe8] hover:bg-[#eae3d9] border border-[#e2d6c7] text-[#55695d] transition-colors cursor-pointer"
-              title={isFullscreen ? 'Exit Full Screen Mode (Esc)' : 'Enter Full Screen Mode'}
-              aria-label="Toggle Full Screen"
-            >
-              {isFullscreen ? (
-                <Minimize className="w-4 h-4 text-[#2d5a43]" />
-              ) : (
-                <Maximize className="w-4 h-4 text-[#2d5a43]" />
-              )}
-            </button>
-
-            {/* Current Student Profile Pill (Click to Customize Avatar) */}
-            <button
-              type="button"
-              onClick={() => {
-                if (onEditAvatar) onEditAvatar();
-                else window.dispatchEvent(new CustomEvent('studyverse:open-avatar-customizer'));
-              }}
-              className="flex items-center gap-1.5 sm:gap-2 pl-1.5 sm:pl-3 border-l border-[#dbe7e0] hover:bg-[#eaf3ee] py-1 px-1.5 rounded-xl transition-all cursor-pointer group text-left"
-              title="Click to customize your student avatar & status"
-            >
-              <div
-                className="relative w-7 h-7 sm:w-8 sm:h-8 rounded-full overflow-hidden bg-[#e0eee6] border border-[#bcd2c6] group-hover:border-[#2d5a43] flex items-center justify-center shrink-0 shadow-2xs transition-all"
-              >
-                <AvatarRenderer config={currentUser.avatarConfig} size="xs" showProp={false} />
-              </div>
-              <div className="hidden sm:flex flex-col text-left">
-                <span className="text-xs font-semibold text-[#1f3529] group-hover:text-[#2d5a43] leading-tight truncate max-w-[110px] flex items-center gap-1">
-                  <span>{currentUser.name}</span>
-                  {isDnd && <span title="Do Not Disturb Active" className="text-[11px]">🌙</span>}
-                </span>
-                <span className="text-[9.5px] text-[#55695d] flex items-center gap-1">
-                  <span>Edit Avatar</span>
-                  <span className="opacity-0 group-hover:opacity-100 transition-opacity">✏️</span>
-                </span>
-              </div>
-            </button>
-
-            {/* Exit Campus button */}
-            <button
-              onClick={onExitCampus}
-              className="p-1.5 sm:p-2 rounded-xl bg-[#f4efe8] hover:bg-[#fce7e7] hover:text-red-700 border border-[#e2d6c7] text-[#7a6d5f] transition-colors cursor-pointer"
-              title="Leave Campus & Reset Session"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
+          )}
         </div>
-      </header>
+
+        {/* Students online */}
+        <button
+          type="button"
+          onClick={() => setShowConnectionModal(true)}
+          className={railBtn}
+          aria-label={`${stats.totalOnline} on campus`}
+        >
+          <Users className="w-5 h-5" />
+          <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center">
+            {stats.totalOnline}
+          </span>
+          <span className="rail-tip">{stats.totalOnline} on campus</span>
+        </button>
+
+        <div className="w-7 h-px bg-[#dce7e1] my-1" aria-hidden="true" />
+
+        {/* Study timers */}
+        <TimerLauncherButton variant="rail" />
+
+        {/* Study statistics */}
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('studyverse:open-timer-stats'))}
+          className={railBtn}
+          aria-label="Open Study Statistics"
+        >
+          <TrendingUp className="w-5 h-5" />
+          <span className="rail-tip">Stats</span>
+        </button>
+
+        {/* Do Not Disturb */}
+        <button
+          type="button"
+          onClick={onToggleDnd}
+          aria-label="Toggle Do Not Disturb Mode"
+          aria-pressed={isDnd}
+          className={`${railBtn} ${isDnd ? '!bg-[#253f31] !text-amber-200' : ''}`}
+        >
+          <Moon className={`w-5 h-5 ${isDnd ? 'fill-amber-300 text-amber-300' : ''}`} />
+          <span className="rail-tip">{isDnd ? 'Do Not Disturb: on' : 'Do Not Disturb'}</span>
+        </button>
+
+        {/* Ambient sound, with a volume slider on hover */}
+        <div className="relative" onMouseLeave={() => setShowVolumeSlider(false)}>
+          <button
+            type="button"
+            onClick={handleToggleSound}
+            onMouseEnter={() => setShowVolumeSlider(true)}
+            aria-label={isMuted ? 'Play ambient campus soundscape' : 'Mute ambient soundscape'}
+            className={`${railBtn} ${isMuted ? '!text-[#938576]' : ''}`}
+          >
+            {isMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+          </button>
+          {showVolumeSlider && (
+            <div className="absolute left-full top-0 pl-3 z-50">
+              <div className="p-3 bg-[#fffdf9] rounded-xl border border-[#d5e2d9] shadow-lg flex flex-col gap-2 w-40 animate-in fade-in">
+                <div className="flex justify-between items-center text-[10px] text-[#4d6657] font-medium">
+                  <span>Campus sound</span>
+                  <span>{isMuted ? 'Muted' : `${Math.round(volume * 100)}%`}</span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={volume}
+                  onChange={handleVolumeChange}
+                  className="w-full accent-[#2d5a43] cursor-pointer"
+                  aria-label="Campus sound volume"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Day, sunset or night */}
+        <button type="button" onClick={cycleTimeOfDay} className={railBtn} aria-label={`Campus atmosphere: ${timeOfDay}`}>
+          {timeOfDay === 'day' && <Sun className="w-5 h-5 text-amber-600" />}
+          {timeOfDay === 'sunset' && <Sunset className="w-5 h-5 text-rose-500" />}
+          {timeOfDay === 'night' && <Moon className="w-5 h-5 text-indigo-500" />}
+          <span className="rail-tip">{timeOfDay === 'day' ? 'Day' : timeOfDay === 'sunset' ? 'Sunset' : 'Night'}</span>
+        </button>
+
+        {/* Full screen */}
+        <button type="button" onClick={handleToggleFullscreen} className={railBtn} aria-label="Toggle Full Screen">
+          {isFullscreen ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}
+          <span className="rail-tip">{isFullscreen ? 'Exit full screen' : 'Full screen'}</span>
+        </button>
+
+        {/* Leave the campus, at the bottom */}
+        <button
+          type="button"
+          onClick={onExitCampus}
+          className={`${railBtn} mt-auto !text-[#7a6d5f] hover:!bg-[#fce7e7] hover:!text-red-700`}
+          title="Leave Campus & Reset Session"
+        >
+          <LogOut className="w-5 h-5" />
+          <span className="rail-tip">Leave campus</span>
+        </button>
+      </nav>
 
       {/* Multiplayer info modal */}
       <ConnectionModal

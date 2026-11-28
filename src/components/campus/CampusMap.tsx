@@ -5,7 +5,6 @@ import { CampusInfoPanel } from './CampusInfoPanel';
 import { IsometricCampusMapCanvas } from './IsometricCampusMapCanvas';
 import { ThreeCampusView } from '../three/ThreeCampusView';
 import { Users, Layers, Globe } from 'lucide-react';
-import { TimerLauncherButton } from '../study/TimerLauncherButton';
 
 interface CampusMapProps {
   students: StudentPresence[];
@@ -41,10 +40,9 @@ export const CampusMap: React.FC<CampusMapProps> = ({
       {/* =========================================================================
           VIEW MODE TOGGLE: [ 🗺️ 2D Map | 🌐 3D Campus ]
          ========================================================================= */}
-      {/* top-left icons: the 2D/3D switch and the study timers */}
-      <div className="fixed top-18 sm:top-20 left-3 sm:left-6 z-40 flex items-center gap-2">
+      {/* top left, just right of the navigation rail */}
       <div
-        className="flex items-center bg-white/95 backdrop-blur-md p-1 rounded-2xl border border-[#cbe1d5] shadow-lg hover:shadow-xl transition-all"
+        className="fixed top-18 left-15 sm:left-22 z-40 flex items-center bg-white/95 backdrop-blur-md p-1 rounded-2xl border border-[#cbe1d5] shadow-lg hover:shadow-xl transition-all"
         role="group"
         aria-label="Campus View Mode"
       >
@@ -77,8 +75,6 @@ export const CampusMap: React.FC<CampusMapProps> = ({
           <span>3D Campus</span>
         </button>
       </div>
-      <TimerLauncherButton />
-      </div>
 
       {/* =========================================================================
           1. FULL-SCREEN CAMPUS VIEWPORT (3D Interactive Model or 2D Canvas)
@@ -109,7 +105,7 @@ export const CampusMap: React.FC<CampusMapProps> = ({
         type="button"
         data-test-id="quick-list-toggle"
         onClick={() => setIsQuickListOpen((prev) => !prev)}
-        className="fixed right-3 sm:right-4 top-18 sm:top-20 z-40 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl bg-white/95 hover:bg-white text-[#1f3529] backdrop-blur-md border border-[#cbe1d5] shadow-lg hover:shadow-xl transition-all flex items-center gap-2 cursor-pointer hover:scale-105 active:scale-95 group"
+        className="fixed right-3 sm:right-4 top-18 z-40 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl bg-white/95 hover:bg-white text-[#1f3529] backdrop-blur-md border border-[#cbe1d5] shadow-lg hover:shadow-xl transition-all flex items-center gap-2 cursor-pointer hover:scale-105 active:scale-95 group"
         title={isQuickListOpen ? 'Close Campus Quick List' : 'Open Campus Census & Quick List'}
         aria-label="Toggle Campus Quick List"
       >
@@ -134,7 +130,7 @@ export const CampusMap: React.FC<CampusMapProps> = ({
       )}
       <div
         data-test-id="quick-list-drawer"
-        className={`fixed top-18 sm:top-20 right-3 sm:right-4 bottom-4 w-[480px] sm:w-[520px] md:w-[560px] max-w-[calc(100vw-1.5rem)] z-50 transition-all duration-300 ease-out transform ${
+        className={`fixed top-18 right-3 sm:right-4 bottom-4 w-[480px] sm:w-[520px] md:w-[560px] max-w-[calc(100vw-1.5rem)] z-50 transition-all duration-300 ease-out transform ${
           isQuickListOpen
             ? 'translate-x-0 opacity-100 pointer-events-auto'
             : 'translate-x-[115%] opacity-0 pointer-events-none'
