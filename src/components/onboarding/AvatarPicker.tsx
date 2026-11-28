@@ -228,19 +228,17 @@ export const AvatarPicker: React.FC<AvatarPickerProps> = ({
           );
         })}
       </div>
-      {/* Interactive Avatar Customizer Modal; mounted only while open, so it starts from the selected character */}
-      {isCustomizerOpen && (
-        <AvatarCustomizerModal
-          isOpen={isCustomizerOpen}
-          initialAvatar={selectedAvatar}
-          userName={userName}
-          onSave={(customized) => {
-            onSelectAvatar(customized);
-            setActiveActivity(customized.activity);
-          }}
-          onClose={() => setIsCustomizerOpen(false)}
-        />
-      )}
+      {/* Interactive Avatar Customizer Modal */}
+      <AvatarCustomizerModal
+        isOpen={isCustomizerOpen}
+        initialAvatar={selectedAvatar}
+        userName={userName}
+        onSave={(customized) => {
+          onSelectAvatar(customized);
+          setActiveActivity(customized.activity);
+        }}
+        onClose={() => setIsCustomizerOpen(false)}
+      />
     </div>
   );
 };

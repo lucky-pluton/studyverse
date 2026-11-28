@@ -967,7 +967,7 @@ let dockTab = 'study';
 /** screen boxes of the visible panels, so place names don't hide underneath them */
 function panelBoxes(): number[] {
   const out: number[] = [];
-  for (const sel of ['.card-title', '.maptools', '#dock', '#timecard', '#readout', '#info', '#layersPanel', '#aboutPanel', '#routePanel']) {
+  for (const sel of ['.card-title', '.maptools', '#dock', '#readout', '#info', '#layersPanel', '#aboutPanel', '#routePanel']) {
     const el = document.querySelector<HTMLElement>(sel);
     if (!el || el.hidden || el.offsetParent === null) continue;
     const r = el.getBoundingClientRect();
@@ -1005,8 +1005,6 @@ function setupMapFilter(): void {
 
 function setupDock(): void {
   const tabs = $('dockTabs'), row = $('spots');
-  // on phones the time card sits just above the place bar, whatever its height
-  new ResizeObserver(() => app.style.setProperty('--dock-h', `${$('dock').offsetHeight}px`)).observe($('dock'));
   for (const c of CATEGORIES) {
     if (c.id === 'all') continue;
     const n = dirPlaces.filter((p) => p.cat === c.id).length;

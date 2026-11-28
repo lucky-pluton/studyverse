@@ -74,8 +74,6 @@ class PresenceService {
   private statusListeners: Set<StatusListener> = new Set();
   private heartbeatInterval: number | null = null;
   private isDestroyed: boolean = false;
-  /** this tab's previous session, set when the student leaves, so their next session can replace it */
-  private lastSessionId: string | null = null;
 
   constructor() {
     this.detectMode();
@@ -206,18 +204,10 @@ class PresenceService {
    * Main entrypoint when a student joins campus
    */
   public init(initialPresence: StudentPresence) {
-    // A student who left and joined again in this tab (say, with a new avatar) replaces their old
-    // session, so any tab or device that missed the goodbye drops the old copy on the first message.
-    const replaces =
-      this.lastSessionId && this.lastSessionId !== initialPresence.sessionId
-        ? this.lastSessionId
-        : initialPresence.replaces;
     this.currentPresence = {
       ...initialPresence,
-      replaces,
       lastHeartbeat: Date.now(),
     };
-    if (replaces) this.peerMap.delete(replaces);
     this.isDestroyed = false;
 
     // 1. Initialize BroadcastChannel for local instant tab synchronization
@@ -303,7 +293,6 @@ class PresenceService {
           });
 
           this.peerMap = updatedPeers;
-          this.replacedSessions([]).forEach((id) => this.peerMap.delete(id));
           this.notifyListeners();
         })
         .on('presence', { event: 'join' }, ({ key, newPresences }) => {
@@ -587,8 +576,6 @@ class PresenceService {
         ...peer,
         lastHeartbeat: now,
       });
-      // the same student's earlier session (before they left and joined again) is gone
-      if (peer.replaces) this.peerMap.delete(peer.replaces);
       this.notifyListeners();
       this.syncToStorage();
 
@@ -676,13 +663,9 @@ class PresenceService {
       const parsed: Record<string, StudentPresence> = JSON.parse(raw);
       const now = Date.now();
       let changed = false;
-      const replaced = this.replacedSessions(Object.values(parsed));
-      replaced.forEach((id) => {
-        if (this.peerMap.delete(id)) changed = true;
-      });
 
       Object.entries(parsed).forEach(([id, peer]) => {
-        if (id !== this.currentPresence?.sessionId && !replaced.has(id)) {
+        if (id !== this.currentPresence?.sessionId) {
           if (now - (peer.lastHeartbeat || 0) < PEER_STALE_THRESHOLD_MS) {
             const existing = this.peerMap.get(id);
             if (!existing || (peer.lastHeartbeat || 0) > (existing.lastHeartbeat || 0)) {
@@ -726,23 +709,8 @@ class PresenceService {
         }
       });
 
-      // never write back a session that a newer one replaced
-      this.replacedSessions(Object.values(registry)).forEach((id) => delete registry[id]);
-
       localStorage.setItem(LOCAL_STORAGE_PEER_KEY, JSON.stringify(registry));
     } catch { }
-  }
-
-  /** sessions that a student's newer session replaced (they left and joined again) */
-  private replacedSessions(students: StudentPresence[]): Set<string> {
-    const replaced = new Set<string>();
-    for (const s of students) if (s?.replaces) replaced.add(s.replaces);
-    this.peerMap.forEach((peer) => {
-      if (peer.replaces) replaced.add(peer.replaces);
-    });
-    if (this.currentPresence?.replaces) replaced.add(this.currentPresence.replaces);
-    if (this.currentPresence) replaced.delete(this.currentPresence.sessionId);
-    return replaced;
   }
 
   private broadcastLocalPresence(type: WireMessage['type'], payload: StudentPresence) {
@@ -983,17 +951,14 @@ class PresenceService {
   }
 
   public destroy() {
+    this.isDestroyed = true;
     if (this.heartbeatInterval) {
       clearInterval(this.heartbeatInterval);
       this.heartbeatInterval = null;
     }
 
-    if (this.currentPresence && !this.isDestroyed) {
-      // Say goodbye on every transport before marking the service destroyed: the send paths skip
-      // a destroyed service, so sending after that left other tabs and devices keeping a copy of
-      // this student (a second avatar appeared when they left and joined again with a new one).
+    if (this.currentPresence) {
       this.dispatchWireMessage('leave', this.currentPresence);
-      this.lastSessionId = this.currentPresence.sessionId;
 
       // Clean local storage
       try {
@@ -1005,7 +970,6 @@ class PresenceService {
         }
       } catch { }
     }
-    this.isDestroyed = true;
 
     this.teardownTransports();
 

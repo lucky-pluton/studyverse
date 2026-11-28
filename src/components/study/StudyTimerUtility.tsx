@@ -29,7 +29,8 @@ interface StudyTimerUtilityProps {
   className?: string;
   /**
    * 'pill' (default): a launcher pill at the bottom left, and the card opens there.
-   * 'toolbar': no pill; the timer icon in the left navigation rail opens the card, next to the rail.
+   * 'toolbar': no pill; a TimerLauncherButton elsewhere (the campus map's top-left icons) opens the card,
+   * which then opens at the top left under it.
    */
   launcher?: 'pill' | 'toolbar';
 }
@@ -140,7 +141,7 @@ export const StudyTimerUtility: React.FC<StudyTimerUtilityProps> = ({
       {/* 2. UNIFIED STUDY TIMER UTILITY (bottom left, or top left under the campus map's icons) */}
       <div
         className={`fixed z-40 select-none ${
-          inToolbar ? 'top-[4.25rem] left-14 sm:left-[4.5rem]' : 'bottom-4 left-16 sm:bottom-6 sm:left-22'
+          inToolbar ? 'top-[7.25rem] sm:top-[7.75rem] left-3 sm:left-6' : 'bottom-4 left-4 sm:bottom-6 sm:left-6'
         } ${className}`}
         style={{ maxWidth: 'calc(100vw - 2rem)' }}
       >
@@ -219,7 +220,7 @@ export const StudyTimerUtility: React.FC<StudyTimerUtilityProps> = ({
 
         {/* EXPANDED UNIFIED TIMER CARD */}
         {isOpen && (
-          <div className={`w-[calc(100vw-4.5rem)] sm:w-96 max-w-sm rounded-3xl bg-[#fffdfa]/98 backdrop-blur-md border-2 border-[#d5e2d9] shadow-2xl p-4 space-y-3 text-[#2d2824] animate-in fade-in zoom-in-95 duration-200 ${inToolbar ? 'max-h-[calc(100dvh-5.25rem)]' : 'max-h-[85vh]'} flex flex-col overflow-hidden`}>
+          <div className={`w-[calc(100vw-2rem)] sm:w-96 max-w-sm rounded-3xl bg-[#fffdfa]/98 backdrop-blur-md border-2 border-[#d5e2d9] shadow-2xl p-4 space-y-3 text-[#2d2824] animate-in fade-in zoom-in-95 duration-200 ${inToolbar ? 'max-h-[calc(100dvh-8.5rem)]' : 'max-h-[85vh]'} flex flex-col overflow-hidden`}>
             {/* 1. Header with Minimize and Sound Toggle */}
             <div className="flex items-center justify-between border-b border-[#e2ede6] pb-2 shrink-0">
               <div className="flex items-center gap-2">

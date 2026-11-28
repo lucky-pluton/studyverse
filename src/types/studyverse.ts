@@ -63,8 +63,6 @@ export interface StudentPresence {
   status?: StudyStatus;
   isDnd?: boolean;              // Do Not Disturb (Quiet Study) mode
   lastHeartbeat: number;
-  /** the same student's previous session in this tab (they left and joined again); others drop it */
-  replaces?: string;
 }
 
 export interface SeatDefinition {

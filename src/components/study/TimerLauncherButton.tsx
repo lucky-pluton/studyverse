@@ -8,41 +8,18 @@ const DOT: Record<string, string> = {
   stopwatch: 'bg-amber-500 animate-pulse',
 };
 
-/**
- * Opens and closes the study timers. In the left navigation rail ('rail') it is an icon with a
- * small dot while a timer runs and the time in its hover label.
- */
-export const TimerLauncherButton: React.FC<{ variant?: 'pill' | 'rail' }> = ({ variant = 'pill' }) => {
+/** The study timer icon among the map's top-left icons; shows the time while a timer runs. */
+export const TimerLauncherButton: React.FC = () => {
   const [status, setStatus] = useState(getTimerStatus);
   useEffect(() => subscribeTimerStatus(setStatus), []);
   const running = status.tone !== 'idle';
-  const common = {
-    type: 'button' as const,
-    onClick: toggleStudyTimers,
-    'aria-label': status.open ? 'Close Study Timers' : 'Open Study Timers',
-    'aria-expanded': status.open,
-  };
-
-  if (variant === 'rail') {
-    return (
-      <button
-        {...common}
-        className={`relative group w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-          status.open ? 'bg-[#2d5a43] text-white' : 'text-[#2d5a43] hover:bg-[#e7efe9]'
-        }`}
-      >
-        <Timer className="w-5 h-5" />
-        {running && (
-          <span className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-[#faf7f2] ${DOT[status.tone]}`} aria-hidden="true" />
-        )}
-        <span className="rail-tip">{running ? `Study timers · ${status.time}` : 'Study timers'}</span>
-      </button>
-    );
-  }
 
   return (
     <button
-      {...common}
+      type="button"
+      onClick={toggleStudyTimers}
+      aria-label={status.open ? 'Close Study Timers' : 'Open Study Timers'}
+      aria-expanded={status.open}
       title="Study timers"
       className={`h-[38px] min-w-[38px] px-2.5 flex items-center justify-center gap-1.5 rounded-2xl backdrop-blur-md border shadow-lg hover:shadow-xl transition-all cursor-pointer ${
         status.open ? 'bg-[#2d5a43] border-[#2d5a43] text-white' : 'bg-white/95 border-[#cbe1d5] text-[#2d5a43] hover:bg-[#edf5f0]'

@@ -160,7 +160,7 @@ export const LocationView: React.FC<LocationViewProps> = ({
 
       {/* Subtle First-Arriver Pill (Non-intrusive floating element) */}
       {otherOccupants.length === 0 && (
-        <div className="fixed bottom-4 left-16 sm:left-20 z-30 hidden sm:flex items-center gap-2 bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-[#dce7e1] shadow-md text-xs text-[#524436]">
+        <div className="fixed bottom-4 left-4 z-30 hidden sm:flex items-center gap-2 bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-[#dce7e1] shadow-md text-xs text-[#524436]">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           <span className="text-[11px] font-medium">First learner here</span>
           <button
