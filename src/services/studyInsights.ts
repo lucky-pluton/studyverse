@@ -44,7 +44,10 @@ export function weeklyInsights(s: StudySummary, now = new Date()): Insight[] {
     out.push({ kind: 'up', text: 'Your first week here: keep going' });
   }
 
-  if (s.streakDays >= 2) out.push({ kind: 'streak', text: `${s.streakDays}-day streak` });
+  if (s.streakDays >= 2) {
+    const left = s.streak.goal - s.streakDays;
+    out.push({ kind: 'streak', text: left > 0 ? `${s.streakDays}-day streak, ${left} to go for the 14-day badge` : `${s.streakDays}-day streak: 14-day badge earned` });
+  }
 
   // how much is left today to match the average of the days studied this week
   const studied = s.week.slice(0, 6).filter((d) => d.seconds >= 60);

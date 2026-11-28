@@ -14,6 +14,7 @@ import type { StudentPresence } from '../../types/studyverse';
 import type { StudyStatistics } from '../../types/statistics';
 import { studyStatsService } from '../../services/studyStatsService';
 import { StudyHistoryCard } from './StudyHistoryCard';
+import { StudyStreakCard } from './StudyStreakCard';
 
 interface StudyStatsPanelProps {
   currentUser?: StudentPresence | null;
@@ -99,6 +100,9 @@ export const StudyStatsPanel: React.FC<StudyStatsPanelProps> = ({
           </div>
         )}
       </div>
+
+      {/* 14 days in a row earns the streak badge */}
+      <StudyStreakCard />
 
       {/* Study history across visits, kept in this browser */}
       <StudyHistoryCard variant="panel" />

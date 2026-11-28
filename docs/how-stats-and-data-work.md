@@ -84,6 +84,8 @@ All of this happens in [`studyLogService.ts`](../src/services/studyLogService.ts
    - A session left running when the app closed is ended the next time the app opens.
 6. **Old data is deleted on every save.** Days and sessions older than 14 days go. A single
    all-time total keeps counting.
+   The streak is also kept as a few numbers (the first and latest day of the run, the best run and
+   the badges earned), so a streak can run past 14 days without keeping older detail.
 7. **The weekly notes are simple rules run on the device:**
 
    | Note | Rule |
@@ -287,7 +289,7 @@ visible to everyone in that spot by design. It is not saved anywhere.
 
 | Key | Storage | Holds |
 | --- | --- | --- |
-| `studyverse_study_log` | local | Days (14), sessions (14 days), the running session, all-time total, `countedUntil` |
+| `studyverse_study_log` | local | Days (14), sessions (14 days), the running session, all-time total, the streak (first and latest day of the run, best run, badges), `countedUntil` |
 | `studyverse_study_statistics` | local | Pomodoro and stopwatch totals |
 | `studyverse_focus_timer` | local | Focus timer state |
 | `studyverse_stopwatch_state` | local | Stopwatch state and laps |

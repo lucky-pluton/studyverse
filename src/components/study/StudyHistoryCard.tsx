@@ -38,8 +38,11 @@ export const StudyHistoryCard: React.FC<StudyHistoryCardProps> = ({ variant }) =
     { label: 'Last 7 days', value: summary.last7DaysSec },
     { label: 'All time', value: summary.allTimeSec },
   ];
-  // the welcome screen shows just the headline note
-  const insights = weeklyInsights(summary).slice(0, variant === 'welcome' ? 1 : 4);
+  // the welcome screen shows the headline note and the streak; in Stats the streak has its own card
+  const all = weeklyInsights(summary);
+  const insights = variant === 'welcome'
+    ? [all[0], all.find((n) => n.kind === 'streak')].filter((n, i, list): n is NonNullable<typeof n> => !!n && list.indexOf(n) === i)
+    : all.filter((n) => n.kind !== 'streak').slice(0, 4);
 
   return (
     <section

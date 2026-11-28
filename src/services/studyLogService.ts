@@ -49,6 +49,27 @@ interface OpenSession {
   spot: string;
 }
 
+/** days in a row with study time that earn the streak badge */
+export const STREAK_GOAL = 14;
+/** a day counts towards a streak once it has this much study time */
+const STREAK_DAY_MS = 60_000;
+
+/**
+ * The run of study days, kept as a few numbers so a streak can outlast the 14 days of detail:
+ * no extra day-by-day record is kept for it.
+ */
+interface StoredStreak {
+  /** first and latest day of the current run (YYYY-MM-DD), or '' before the first study day */
+  start: string;
+  last: string;
+  /** the longest run so far */
+  best: number;
+  /** how many runs have reached STREAK_GOAL */
+  badges: number;
+  /** the run (by its first day) whose badge has been celebrated */
+  celebrated: string;
+}
+
 interface StoredStudyLog {
   /** milliseconds studied on each calendar day (the student's own time zone), keyed YYYY-MM-DD */
   days: Record<string, number>;
@@ -59,6 +80,18 @@ interface StoredStudyLog {
   sessions: StudySession[];
   /** the session still running, if any */
   open: OpenSession | null;
+  streak: StoredStreak;
+}
+
+export interface StudyStreak {
+  /** days in a row up to today, or up to yesterday while today has no study yet; 0 once a day is missed */
+  current: number;
+  best: number;
+  badges: number;
+  goal: number;
+  studiedToday: boolean;
+  /** this run's badge has already been celebrated */
+  celebrated: boolean;
 }
 
 export interface StudyDay {
@@ -78,8 +111,11 @@ export interface StudySummary {
   daysStudied: number;
   /** days in a row with study time, up to today (or yesterday, if today has none yet) */
   streakDays: number;
+  streak: StudyStreak;
   /** the last seven days, oldest first, ending today */
   week: StudyDay[];
+  /** the last fourteen days, oldest first, ending today */
+  fortnight: StudyDay[];
   /** sessions of the last 7 days, the running one included */
   sessions: StudySession[];
 }
@@ -95,6 +131,41 @@ function dayKey(date: Date): string {
 function daysAgo(now: number, back: number): Date {
   const t = new Date(now);
   return new Date(t.getFullYear(), t.getMonth(), t.getDate() - back);
+}
+
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+function keyDate(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function dayBefore(key: string): string {
+  const d = keyDate(key);
+  return dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1));
+}
+
+/** calendar days from a to b (rounded, so a clock change does not matter) */
+function daysBetween(a: string, b: string): number {
+  return Math.round((keyDate(b).getTime() - keyDate(a).getTime()) / 86_400_000);
+}
+
+/** a streak worked out from the days kept, for histories saved before streaks were stored */
+function streakFromDays(days: Record<string, number>): StoredStreak {
+  const studied = Object.keys(days).filter((k) => days[k] >= STREAK_DAY_MS).sort();
+  if (!studied.length) return { start: '', last: '', best: 0, badges: 0, celebrated: '' };
+  const last = studied[studied.length - 1];
+  let start = last;
+  while ((days[dayBefore(start)] || 0) >= STREAK_DAY_MS) start = dayBefore(start);
+  const run = daysBetween(start, last) + 1;
+  return { start, last, best: run, badges: run >= STREAK_GOAL ? 1 : 0, celebrated: '' };
+}
+
+function loadStreak(saved: unknown, days: Record<string, number>): StoredStreak {
+  const s = saved as Partial<StoredStreak> | undefined;
+  const ok = (k: unknown): k is string => typeof k === 'string' && (k === '' || DAY_KEY.test(k));
+  if (!s || !ok(s.start) || !ok(s.last) || typeof s.best !== 'number' || typeof s.badges !== 'number') return streakFromDays(days);
+  return { start: s.start, last: s.last, best: s.best, badges: s.badges, celebrated: ok(s.celebrated) ? s.celebrated : '' };
 }
 
 function randomId(): string {
@@ -133,7 +204,7 @@ function loadLog(): StoredStudyLog {
   const open = o && typeof o.id === 'string' && typeof o.start === 'number' && typeof o.last === 'number' && typeof o.ms === 'number' && isMode(o.mode) ? o : null;
   // histories saved before the all-time total existed: start it from the days kept
   const totalMs = typeof saved?.totalMs === 'number' ? saved.totalMs : Object.values(days).reduce((a, b) => a + b, 0);
-  return { days, countedUntil: typeof saved?.countedUntil === 'number' ? saved.countedUntil : 0, totalMs, sessions, open };
+  return { days, countedUntil: typeof saved?.countedUntil === 'number' ? saved.countedUntil : 0, totalMs, sessions, open, streak: loadStreak(saved?.streak, days) };
 }
 
 /** deletes days and sessions older than KEEP_DAYS */
@@ -228,6 +299,7 @@ class StudyLogService {
       const end = Math.min(to, nextMidnight);
       const key = dayKey(day);
       this.log.days[key] = (this.log.days[key] || 0) + (end - t);
+      if (this.log.days[key] >= STREAK_DAY_MS) this.noteStudyDay(key);
       t = end;
     }
     this.log.totalMs += to - from;
@@ -241,6 +313,27 @@ class StudyLogService {
       if (open) this.closeSession();
       this.log.open = { id: randomId(), start: from, last: to, ms: to - from, mode, spot: this.spot };
     }
+  }
+
+  /** a day reached a minute of study: it carries the run on from yesterday, or starts a new one */
+  private noteStudyDay(key: string): void {
+    const s = this.log.streak;
+    if (s.last && key <= s.last) return;
+    if (s.last && s.last === dayBefore(key)) s.last = key;
+    else {
+      s.start = key;
+      s.last = key;
+    }
+    const run = daysBetween(s.start, s.last) + 1;
+    s.best = Math.max(s.best, run);
+    if (run === STREAK_GOAL) s.badges += 1;
+  }
+
+  /** the badge for this run has been celebrated on screen */
+  markStreakCelebrated(): void {
+    this.log = loadLog();
+    this.log.streak.celebrated = this.log.streak.start;
+    this.save();
   }
 
   private closeSession(): void {
@@ -301,11 +394,27 @@ class StudyLogService {
       const date = daysAgo(now, back);
       week.push({ date: dayKey(date), label: DAY_LABEL.format(date), seconds: secOn(back) });
     }
+    const fortnight: StudyDay[] = [];
+    for (let back = KEEP_DAYS - 1; back >= 0; back--) {
+      const date = daysAgo(now, back);
+      fortnight.push({ date: dayKey(date), label: DAY_LABEL.format(date), seconds: secOn(back) });
+    }
     let prev7DaysSec = 0;
     for (let back = 7; back <= 13; back++) prev7DaysSec += secOn(back);
-    // a day with under a minute does not keep a streak going
-    let streakDays = 0;
-    for (let back = secOn(0) >= 60 ? 0 : 1; back < KEEP_DAYS && secOn(back) >= 60; back++) streakDays++;
+    // the run counts while its latest day is today or yesterday; a missed day ends it
+    const s = this.log.streak;
+    const today = dayKey(daysAgo(now, 0));
+    const live = !!s.last && (s.last === today || s.last === dayKey(daysAgo(now, 1)));
+    const current = live ? daysBetween(s.start, s.last) + 1 : 0;
+    const streak: StudyStreak = {
+      current,
+      best: s.best,
+      badges: s.badges,
+      goal: STREAK_GOAL,
+      studiedToday: s.last === today,
+      celebrated: !!s.start && s.celebrated === s.start,
+    };
+    const streakDays = current;
     const weekStart = daysAgo(now, 6).getTime();
     const sessions = this.log.sessions.filter((s) => s.end >= weekStart);
     const o = this.log.open;
@@ -317,7 +426,9 @@ class StudyLogService {
       allTimeSec: Math.floor(this.log.totalMs / 1000),
       daysStudied: week.filter((d) => d.seconds >= 60).length,
       streakDays,
+      streak,
       week,
+      fortnight,
       sessions,
     };
   }
@@ -332,7 +443,7 @@ class StudyLogService {
 
   /** deletes the whole study history from this browser, and starts a new anonymous ID for sharing */
   clear(): void {
-    this.log = { days: {}, countedUntil: Date.now(), totalMs: 0, sessions: [], open: null };
+    this.log = { days: {}, countedUntil: Date.now(), totalMs: 0, sessions: [], open: null, streak: { start: '', last: '', best: 0, badges: 0, celebrated: '' } };
     resetAnonymousId();
     this.save();
   }
