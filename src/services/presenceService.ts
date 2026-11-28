@@ -3,6 +3,7 @@ import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { joinRoom } from 'trystero';
 import type { Room, MessageAction } from 'trystero';
 import Paho from 'paho-mqtt';
+import { openFromRelay, randomClientId, relayCryptoAvailable, relayTopic, sealForRelay } from './relayCrypto';
 import type { LocationId, StudentPresence } from '../types/studyverse';
 
 export type PresenceMode = 'supabase' | 'webrtc_cloud' | 'mqtt_relay' | 'local_peer';
@@ -39,7 +40,8 @@ const MQTT_BROKERS = [
   { host: 'broker.hivemq.com', port: 8884, path: '/mqtt' },
 ];
 
-const MQTT_TOPIC_PRESENCE = 'studyverse/global/v2/presence';
+// presence on the public brokers travels sealed, on a topic name that does not say what it carries (see relayCrypto.ts)
+const MQTT_TOPIC_PRESENCE = relayTopic('presence');
 const LOCAL_STORAGE_PEER_KEY = 'studyverse_peer_registry';
 const CUSTOM_SUPABASE_URL_KEY = 'studyverse_custom_supabase_url';
 const CUSTOM_SUPABASE_KEY_KEY = 'studyverse_custom_supabase_anon_key';
@@ -61,6 +63,7 @@ class PresenceService {
   // 3. Cloud MQTT Relay (Secondary cross-device fallback)
   private mqttClient: Paho.Client | null = null;
   private mqttBrokerIndex: number = 0;
+  private mqttSendChain: Promise<void> = Promise.resolve();
   private isMqttConnected: boolean = false;
 
   // 4. Local Peer (BroadcastChannel + LocalStorage for instant multi-tab sync)
@@ -339,7 +342,7 @@ class PresenceService {
 
   private setupCloudTransports() {
     this.setupTrysteroWebRTC();
-    this.setupMqttBackup();
+    void this.setupMqttBackup();
   }
 
   private setupTrysteroWebRTC() {
@@ -423,23 +426,26 @@ class PresenceService {
   // MQTT BACKUP RELAY (Secondary channel)
   // =========================================================================
 
-  private setupMqttBackup() {
-    if (!this.currentPresence || this.isDestroyed) return;
+  private async setupMqttBackup() {
+    // the brokers are public, so nothing goes through them unless it can be sealed
+    if (!this.currentPresence || this.isDestroyed || !relayCryptoAvailable) return;
 
     const broker = MQTT_BROKERS[this.mqttBrokerIndex % MQTT_BROKERS.length];
-    const clientId = `studyverse_${this.currentPresence.sessionId}_${Math.random().toString(36).substring(2, 6)}`;
+    const clientId = randomClientId();
 
     try {
+      // the goodbye the broker sends for us if the connection drops, sealed like everything else
+      const sealedLeave = await sealForRelay(MQTT_TOPIC_PRESENCE, {
+        type: 'leave',
+        sessionId: this.currentPresence.sessionId,
+        payload: this.currentPresence,
+        timestamp: Date.now(),
+      } as WireMessage);
+      if (!this.currentPresence || this.isDestroyed) return;
+
       this.mqttClient = new Paho.Client(broker.host, broker.port, broker.path, clientId);
 
-      const lwt = new Paho.Message(
-        JSON.stringify({
-          type: 'leave',
-          sessionId: this.currentPresence.sessionId,
-          payload: this.currentPresence,
-          timestamp: Date.now(),
-        } as WireMessage)
-      );
+      const lwt = new Paho.Message(sealedLeave);
       lwt.destinationName = MQTT_TOPIC_PRESENCE;
       lwt.retained = false;
       lwt.qos = 0;
@@ -450,17 +456,17 @@ class PresenceService {
           setTimeout(() => {
             if (!this.isDestroyed) {
               this.mqttBrokerIndex++;
-              this.setupMqttBackup();
+              void this.setupMqttBackup();
             }
           }, 4000);
         }
       };
 
       this.mqttClient.onMessageArrived = (message) => {
-        try {
-          const wire: WireMessage = JSON.parse(message.payloadString);
-          this.handleWireMessage(wire, 'mqtt');
-        } catch { }
+        // anything not sealed for this topic (old plain-text clients, strangers, tampering) is ignored
+        void openFromRelay<WireMessage>(MQTT_TOPIC_PRESENCE, message.payloadString).then((wire) => {
+          if (wire && !this.isDestroyed) this.handleWireMessage(wire, 'mqtt');
+        });
       };
 
       this.mqttClient.connect({
@@ -492,18 +498,23 @@ class PresenceService {
   private sendMqttMessage(type: WireMessage['type'], payload: StudentPresence) {
     if (!this.mqttClient || !this.isMqttConnected) return;
 
-    try {
-      const msg: WireMessage = {
-        type,
-        sessionId: payload.sessionId,
-        payload,
-        timestamp: Date.now(),
-      };
-      const pahoMsg = new Paho.Message(JSON.stringify(msg));
-      pahoMsg.destinationName = MQTT_TOPIC_PRESENCE;
-      pahoMsg.qos = 0;
-      this.mqttClient.send(pahoMsg);
-    } catch { }
+    const msg: WireMessage = {
+      type,
+      sessionId: payload.sessionId,
+      payload,
+      timestamp: Date.now(),
+    };
+    // sealing is asynchronous; chaining keeps the messages in the order they were sent
+    this.mqttSendChain = this.mqttSendChain
+      .then(() => sealForRelay(MQTT_TOPIC_PRESENCE, msg))
+      .then((sealed) => {
+        if (!this.mqttClient || !this.isMqttConnected) return;
+        const pahoMsg = new Paho.Message(sealed);
+        pahoMsg.destinationName = MQTT_TOPIC_PRESENCE;
+        pahoMsg.qos = 0;
+        this.mqttClient.send(pahoMsg);
+      })
+      .catch(() => { });
   }
 
   // =========================================================================

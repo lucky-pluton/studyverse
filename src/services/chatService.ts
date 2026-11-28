@@ -2,6 +2,7 @@ import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { joinRoom } from 'trystero';
 import type { Room, MessageAction } from 'trystero';
 import Paho from 'paho-mqtt';
+import { openFromRelay, randomClientId, relayCryptoAvailable, relayTopic, sealForRelay } from './relayCrypto';
 import type { LocationId, StudentPresence, ChatMessage } from '../types/studyverse';
 import { presenceService } from './presenceService';
 import { soundService } from './soundService';
@@ -48,7 +49,8 @@ const MQTT_BROKERS = [
   { host: 'broker.hivemq.com', port: 8884, path: '/mqtt' },
 ];
 
-const MQTT_TOPIC_CHAT_PREFIX = 'studyverse/global/v2/chat/';
+// each room's chat on the public brokers is sealed, on a topic name that does not say which room it is (see relayCrypto.ts)
+const chatTopic = (locationId: string): string => relayTopic(`chat:${locationId}`);
 
 class ChatService {
   private currentLocationId: LocationId | null = null;
@@ -93,6 +95,7 @@ class ChatService {
   private isMqttConnecting: boolean = false;
   private subscribedMqttTopic: string | null = null;
   private pendingMqttMessages: ChatMessage[] = [];
+  private mqttSendChain: Promise<void> = Promise.resolve();
 
   // Transport 3: WebRTC P2P Mesh (Trystero over Port 443 WSS Nostr relays)
   private trysteroRoom: Room | null = null;
@@ -214,14 +217,14 @@ class ChatService {
   // =========================================================================
 
   private initMqttRelay() {
-    if (this.isDestroyed || this.isMqttConnected || this.isMqttConnecting || this.mqttClient) {
+    // the brokers are public, so nothing goes through them unless it can be sealed
+    if (this.isDestroyed || this.isMqttConnected || this.isMqttConnecting || this.mqttClient || !relayCryptoAvailable) {
       return;
     }
 
     this.isMqttConnecting = true;
     const broker = MQTT_BROKERS[this.mqttBrokerIndex % MQTT_BROKERS.length];
-    const sessionPart = this.currentUser?.sessionId || Math.random().toString(36).substring(2, 9);
-    const clientId = `studyverse_chat_${sessionPart}_${Math.random().toString(36).substring(2, 6)}`;
+    const clientId = randomClientId();
 
     try {
       const client = new Paho.Client(broker.host, broker.port, broker.path, clientId);
@@ -246,12 +249,11 @@ class ChatService {
       };
 
       client.onMessageArrived = (message) => {
-        try {
-          const payload = JSON.parse(message.payloadString);
-          this.handleIncomingMessage(payload as ChatMessage);
-        } catch (err) {
-          console.warn('[Chat MQTT] Failed to parse message JSON:', err);
-        }
+        // the topic is bound into the seal, so a message copied from another room's topic is rejected
+        const topic = message.destinationName;
+        void openFromRelay<ChatMessage>(topic, message.payloadString).then((payload) => {
+          if (payload && !this.isDestroyed && topic === this.subscribedMqttTopic) this.handleIncomingMessage(payload);
+        });
       };
 
       this.notifyStatus('connecting');
@@ -270,7 +272,7 @@ class ChatService {
 
           // If currently inside a location, subscribe immediately to that location's topic
           if (this.currentLocationId) {
-            const topic = `${MQTT_TOPIC_CHAT_PREFIX}${this.currentLocationId}`;
+            const topic = chatTopic(this.currentLocationId);
             try {
               client.subscribe(topic, { qos: 0 });
               this.subscribedMqttTopic = topic;
@@ -318,15 +320,18 @@ class ChatService {
       return;
     }
 
-    try {
-      const topic = `${MQTT_TOPIC_CHAT_PREFIX}${this.currentLocationId}`;
-      const pahoMsg = new Paho.Message(JSON.stringify(msg));
-      pahoMsg.destinationName = topic;
-      pahoMsg.qos = 0;
-      this.mqttClient.send(pahoMsg);
-    } catch (err) {
-      console.warn('[Chat MQTT] Send error:', err);
-    }
+    const topic = chatTopic(this.currentLocationId);
+    // sealing is asynchronous; chaining keeps messages in the order they were sent
+    this.mqttSendChain = this.mqttSendChain
+      .then(() => sealForRelay(topic, msg))
+      .then((sealed) => {
+        if (!this.mqttClient || !this.isMqttConnected) return;
+        const pahoMsg = new Paho.Message(sealed);
+        pahoMsg.destinationName = topic;
+        pahoMsg.qos = 0;
+        this.mqttClient.send(pahoMsg);
+      })
+      .catch((err) => console.warn('[Chat MQTT] Send error:', err));
   }
 
   // =========================================================================
@@ -427,7 +432,7 @@ class ChatService {
     this.notifyMessages();
 
     const roomChannelId = `studyverse_chat_${locationId}`;
-    const mqttTopic = `${MQTT_TOPIC_CHAT_PREFIX}${locationId}`;
+    const mqttTopic = chatTopic(locationId);
 
     // 1. Setup Global MQTT WebSocket Relay Subscription
     if (this.mqttClient && this.isMqttConnected) {
