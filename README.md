@@ -146,6 +146,7 @@ Every major campus destination has its own illustrated study room and a matching
 - **Independent from Session Tracking**: Runs as a private, client-side productivity tool without disrupting seat occupancy or the campus study duration tracker.
 - **Study History and Your Week**: Time with a focus timer or the stopwatch running is added up per day in the student's own browser (`localStorage`, key `studyverse_study_log`), along with each session of a minute or more (minutes, timer, study spot). Only the last 14 days are kept, plus one all-time total. The Stats tab shows today, the last 7 days and all time, a 7-day chart, and notes worked out in the browser: the change on last week, the streak, how much is left to reach the daily average, when and where the student studies most, and the best day. Clearing the history there deletes it.
 - **Anonymous Study Stats in Google Sheets**: When the build has `VITE_STATS_SHEET_URL` (a Google Apps Script web app, see [apps-script/README.md](apps-script/README.md)), finished sessions are also sent to a Google Sheet with only a random ID, the date and hour, minutes, timer and spot. No name, avatar or chat data leaves the browser, and students can switch sharing off in Stats. Without the URL nothing is sent.
+- **How the stats and data work**: a research note on where every piece of data lives, why the browser keeps it instead of a database, the Google Sheets path, and the privacy findings: [docs/how-stats-and-data-work.md](docs/how-stats-and-data-work.md).
 
 ---
 
