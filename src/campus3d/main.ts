@@ -514,7 +514,6 @@ function setupUi(): void {
   });
   $('routeClose').addEventListener('click', closeRoute);
   $('btnWalk').addEventListener('click', () => { closeLayers(); setWalk(!rig.walking); });
-  $('padExit').addEventListener('click', () => setWalk(false));
   $('btnTour').addEventListener('click', () => (tourI >= 0 ? tourStop() : tourStart()));
   $('tourNext').addEventListener('click', () => tourGo(tourI + 1));
   $('tourPrev').addEventListener('click', () => tourGo(tourI - 1));
