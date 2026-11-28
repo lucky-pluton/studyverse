@@ -1,18 +1,33 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarDays, Lock } from 'lucide-react';
-import { formatStudyTime, studyLogService, type StudySummary } from '../../services/studyLogService';
+import { CalendarDays, Clock, Flame, Lock, MapPin, Minus, Share2, Target, TrendingDown, TrendingUp, Trophy, type LucideIcon } from 'lucide-react';
+import { formatStudyTime, KEEP_DAYS, studyLogService, type StudySummary } from '../../services/studyLogService';
+import { weeklyInsights, type InsightKind } from '../../services/studyInsights';
+import { isSharingOn, setSharingOn, sharingAvailable, subscribeSharing } from '../../services/statsShareService';
 
 interface StudyHistoryCardProps {
   /** 'welcome' greets a returning student on the first screen; 'panel' sits in the Stats tab and can clear the history */
   variant: 'welcome' | 'panel';
 }
 
-/** How much the student has studied today, in the last 7 days and in all, read from their own browser. */
+const INSIGHT_ICON: Record<InsightKind, LucideIcon> = {
+  up: TrendingUp,
+  down: TrendingDown,
+  steady: Minus,
+  streak: Flame,
+  'best-day': Trophy,
+  spot: MapPin,
+  time: Clock,
+  goal: Target,
+};
+
+/** How much the student has studied today, this week and in all, with notes on their week, read from their own browser. */
 export const StudyHistoryCard: React.FC<StudyHistoryCardProps> = ({ variant }) => {
   const [summary, setSummary] = useState<StudySummary>(() => studyLogService.getSummary());
+  const [sharing, setSharing] = useState(isSharingOn);
   const [confirmClear, setConfirmClear] = useState(false);
 
   useEffect(() => studyLogService.subscribe(setSummary), []);
+  useEffect(() => subscribeSharing(setSharing), []);
 
   // nothing to welcome back to on a first visit
   if (variant === 'welcome' && summary.allTimeSec < 60) return null;
@@ -23,6 +38,8 @@ export const StudyHistoryCard: React.FC<StudyHistoryCardProps> = ({ variant }) =
     { label: 'Last 7 days', value: summary.last7DaysSec },
     { label: 'All time', value: summary.allTimeSec },
   ];
+  // the welcome screen shows just the headline note
+  const insights = weeklyInsights(summary).slice(0, variant === 'welcome' ? 1 : 4);
 
   return (
     <section
@@ -33,12 +50,12 @@ export const StudyHistoryCard: React.FC<StudyHistoryCardProps> = ({ variant }) =
         <div className="flex items-center gap-2 min-w-0">
           <CalendarDays className="w-4 h-4 text-[#2d5a43] shrink-0" />
           <h3 className="font-serif-title font-bold text-xs sm:text-sm text-[#2b241e] truncate">
-            {variant === 'welcome' ? 'Welcome back! Your study time' : 'Your study history'}
+            {variant === 'welcome' ? 'Welcome back! Your study time' : 'Your week'}
           </h3>
         </div>
         {summary.daysStudied > 0 && (
           <span className="text-[10px] text-[#716353] shrink-0">
-            {summary.daysStudied} {summary.daysStudied === 1 ? 'day' : 'days'} studied
+            {summary.daysStudied} of 7 days studied
           </span>
         )}
       </div>
@@ -65,41 +82,82 @@ export const StudyHistoryCard: React.FC<StudyHistoryCardProps> = ({ variant }) =
         ))}
       </div>
 
-      <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#e5dacb]">
-        <p className="text-[10px] text-[#716353] flex items-center gap-1">
-          <Lock className="w-3 h-3 shrink-0" />
-          Counts focus-timer and stopwatch time. Saved only in this browser.
-        </p>
-        {variant === 'panel' && summary.allTimeSec > 0 && (
-          confirmClear ? (
-            <span className="flex items-center gap-1.5 shrink-0">
+      {/* notes on the week, worked out in this browser */}
+      {insights.length > 0 && (
+        <ul data-testid={`study-insights-${variant}`} className="grid gap-1.5" aria-label="Your week at a glance">
+          {insights.map((n) => {
+            const Icon = INSIGHT_ICON[n.kind];
+            const tone = n.kind === 'down' ? 'text-[#9a5b2e] bg-[#f8e7d6]' : 'text-[#2d5a43] bg-[#e3eee6]';
+            return (
+              <li key={n.kind} className="flex items-center gap-2 text-[11px] sm:text-xs text-[#3d342b]">
+                <span className={`w-5 h-5 rounded-lg flex items-center justify-center shrink-0 ${tone}`}>
+                  <Icon className="w-3 h-3" />
+                </span>
+                <span className="min-w-0">{n.text}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <div className="pt-2 border-t border-[#e5dacb] space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[10px] text-[#716353] flex items-center gap-1">
+            <Lock className="w-3 h-3 shrink-0" />
+            Your history stays in this browser ({KEEP_DAYS} days).
+          </p>
+          {variant === 'panel' && summary.allTimeSec > 0 && (
+            confirmClear ? (
+              <span className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    studyLogService.clear();
+                    setConfirmClear(false);
+                  }}
+                  className="px-2 py-0.5 rounded-lg bg-[#8b4343] hover:bg-[#703333] text-white text-[10px] font-semibold cursor-pointer"
+                >
+                  Delete history
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(false)}
+                  className="px-2 py-0.5 rounded-lg bg-neutral-200 hover:bg-neutral-300 text-neutral-800 text-[10px] font-medium cursor-pointer"
+                >
+                  Keep
+                </button>
+              </span>
+            ) : (
               <button
                 type="button"
-                onClick={() => {
-                  studyLogService.clear();
-                  setConfirmClear(false);
-                }}
-                className="px-2 py-0.5 rounded-lg bg-[#8b4343] hover:bg-[#703333] text-white text-[10px] font-semibold cursor-pointer"
+                onClick={() => setConfirmClear(true)}
+                className="text-[10px] text-[#857463] hover:text-[#524436] underline shrink-0 cursor-pointer"
               >
-                Delete history
+                Clear history
               </button>
-              <button
-                type="button"
-                onClick={() => setConfirmClear(false)}
-                className="px-2 py-0.5 rounded-lg bg-neutral-200 hover:bg-neutral-300 text-neutral-800 text-[10px] font-medium cursor-pointer"
-              >
-                Keep
-              </button>
-            </span>
-          ) : (
+            )
+          )}
+        </div>
+
+        {/* anonymous sharing with the project's Google Sheet, only in builds that have one */}
+        {variant === 'panel' && sharingAvailable && (
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[10px] text-[#716353] flex items-start gap-1">
+              <Share2 className="w-3 h-3 shrink-0 mt-px" />
+              <span>Share anonymous session totals (no name, a random ID only) to help improve Sahej-Shala.</span>
+            </p>
             <button
               type="button"
-              onClick={() => setConfirmClear(true)}
-              className="text-[10px] text-[#857463] hover:text-[#524436] underline shrink-0 cursor-pointer"
+              role="switch"
+              aria-checked={sharing}
+              aria-label="Share anonymous session totals"
+              data-testid="share-stats-switch"
+              onClick={() => setSharingOn(!sharing)}
+              className={`relative w-9 h-5 rounded-full shrink-0 transition-colors cursor-pointer ${sharing ? 'bg-[#2d5a43]' : 'bg-[#cfc4b6]'}`}
             >
-              Clear history
+              <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${sharing ? 'translate-x-4' : ''}`} />
             </button>
-          )
+          </div>
         )}
       </div>
     </section>

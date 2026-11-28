@@ -4,7 +4,7 @@ import { presenceService } from './services/presenceService';
 import { soundService } from './services/soundService';
 import { chatService } from './services/chatService';
 // starts counting study time into the history kept in this browser
-import './services/studyLogService';
+import { studyLogService } from './services/studyLogService';
 import { OnboardingFlow } from './components/onboarding/OnboardingFlow';
 import { Navbar } from './components/common/Navbar';
 import { CampusMap } from './components/campus/CampusMap';
@@ -159,6 +159,11 @@ export function App() {
       unsubscribeConflict();
     };
   }, [currentUser?.sessionId]);
+
+  // sessions in the study history remember the spot they were started in
+  useEffect(() => {
+    studyLogService.setSpot(currentLocation);
+  }, [currentLocation]);
 
   // Handle ambient track changes
   useEffect(() => {
