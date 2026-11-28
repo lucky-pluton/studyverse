@@ -108,8 +108,11 @@ export class CameraRig {
       this.saved = this.current();
       this.walking = true;
       this.controls.enabled = false;
-      const x = at ? at.x : this.controls.target.x, z = at ? at.z : this.controls.target.z;
-      this.yaw = at?.heading ?? this.controls.getAzimuthalAngle();
+      const x0 = at ? at.x : this.controls.target.x, z0 = at ? at.z : this.controls.target.z;
+      // the centre of the view is often on a roof: start on the nearest open ground instead
+      const [x, z] = this.openGround(x0, z0);
+      const moved = x !== x0 || z !== z0;
+      this.yaw = at?.heading ?? (moved ? Math.atan2(x0 - x, z0 - z) :this.controls.getAzimuthalAngle());
       this.pitch = 0.02;
       this.camera.position.set(x, 1.7, z);
       this.lookFromYaw();
@@ -135,11 +138,26 @@ export class CameraRig {
     this.lookFromYaw();
   }
 
+  /** nearest spot to (x, z) that is outside every building, with a little room in front */
+  private openGround(x: number, z: number): [number, number] {
+    if (!this.blocked(x, z)) return [x, z];
+    for (let r = 2; r <= 300; r += 2) {
+      const n = Math.max(16, Math.round((2 * Math.PI * r) / 3));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
+        const px = x + dx * r, pz = z + dz * r;
+        if (!this.blocked(px, pz) && !this.blocked(px + dx * 2, pz + dz * 2)) return [px + dx * 2, pz + dz * 2];
+      }
+    }
+    return [x, z];
+  }
+
   walkStep(forward: number, right: number): void {
     const p = this.camera.position;
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     const nx = p.x + fx * forward + -fz * right, nz = p.z + fz * forward + fx * right;
-    if (!this.blocked(nx, nz)) p.set(nx, 1.7, nz);
+    // never trap the walker: if they are somehow inside a building, let them walk out
+    if (!this.blocked(nx, nz) || this.blocked(p.x, p.z)) p.set(nx, 1.7, nz);
     else if (!this.blocked(nx, p.z)) p.x = nx;
     else if (!this.blocked(p.x, nz)) p.z = nz;
     this.lookFromYaw();
@@ -153,9 +171,12 @@ export class CameraRig {
     const side = k('d') + k('arrowright') - k('a') - k('arrowleft');
     const turn = k('q') - k('e');
     if (this.walking) {
+      // like Street View: up and down walk, left and right turn; A and D step sideways
       const speed = keys.has('shift') ? 14 : 5.5;
-      if (fwd || side) this.walkStep(fwd * speed * dt, side * speed * dt);
-      if (turn) { this.yaw += turn * 1.4 * dt; this.lookFromYaw(); }
+      const step = k('d') - k('a');
+      const spin = turn + k('arrowleft') - k('arrowright');
+      if (fwd || step) this.walkStep(fwd * speed * dt, step * speed * dt);
+      if (spin) { this.yaw += spin * 1.6 * dt; this.lookFromYaw(); }
       return;
     }
     if (this.flight) {

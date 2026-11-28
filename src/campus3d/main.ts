@@ -169,8 +169,7 @@ async function init(): Promise<void> {
 
   buildWalkGrid();
   setupUi();
-  rig = new CameraRig(camera, renderer.domElement, data.meta.bounds, walkBlocked);
-  rig.onUserMove = () => { hideHint(); if (tourI >= 0 && !rig.flying) tourStop(); };
+  rig = new CameraRig(camera, renderer.domElement, data.meta.bounds, walkBlocked);  rig.onUserMove = () => { hideHint(); if (tourI >= 0 && !rig.flying) tourStop(); };
   rig.setView({ x: 330, z: 40, dist: 3300, polar: 0.98, azimuth: 2.55 });
   setHour(hour);
   setDetail('auto');
@@ -449,6 +448,17 @@ function hideHint(): void {
   $('hint').classList.add('gone');
 }
 
+/** show a short tip in the middle of the screen for a few seconds */
+let hintTimer = 0;
+function flashHint(text: string): void {
+  const h = $('hint');
+  h.textContent = text;
+  h.classList.remove('gone');
+  hintGone = false;
+  clearTimeout(hintTimer);
+  hintTimer = window.setTimeout(hideHint, 5000);
+}
+
 function toggle(id: string, fn: (on: boolean) => void): void {
   const b = $(id);
   b.addEventListener('click', () => {
@@ -722,7 +732,7 @@ function setupPointer(): void {
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 
   // walking pad for touch screens
-  for (const [id, key] of [['padW', 'w'], ['padA', 'a'], ['padS', 's'], ['padD', 'd']]) {
+  for (const [id, key] of [['padW', 'arrowup'], ['padA', 'arrowleft'], ['padS', 'arrowdown'], ['padD', 'arrowright']]) {
     const b = $(id);
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); keys.add(key); });
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => keys.delete(key));
@@ -758,6 +768,7 @@ function setupKeys(): void {
 function setWalk(on: boolean, at?: { x: number; z: number; heading?: number }): void {
   if (on) tourStop();
   rig.setWalking(on, at);
+  if (on && rig.walking) flashHint('↑ ↓ walk · ← → turn · drag to look around · Esc to stop');
   $('btnWalk').setAttribute('aria-pressed', String(rig.walking));
   $('walkpad').hidden = !rig.walking;
   camera.near = rig.walking ? 0.1 : 1;
