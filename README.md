@@ -145,7 +145,7 @@ Every major campus destination has its own illustrated study room and a matching
 - **Audio & Completion Prompts**: Plays a gentle 4-note peaceful crystal chime via Web Audio API and surfaces an in-app prompt to transition into a break or repeat session.
 - **Independent from Session Tracking**: Runs as a private, client-side productivity tool without disrupting seat occupancy or the campus study duration tracker.
 - **Study History and Your Week**: Time with a focus timer or the stopwatch running is added up per day in the student's own browser (`localStorage`, key `studyverse_study_log`), along with each session of a minute or more (minutes, timer, study spot). Only the last 14 days are kept, plus one all-time total. The Stats tab shows today, the last 7 days and all time, a 7-day chart, and notes worked out in the browser: the change on last week, the streak, how much is left to reach the daily average, when and where the student studies most, and the best day. Clearing the history there deletes it.
-- **Anonymous Study Stats in Google Sheets**: When the build has `VITE_STATS_SHEET_URL` (a Google Apps Script web app, see [apps-script/README.md](apps-script/README.md)), finished sessions are also sent to a Google Sheet with only a random ID, the date and hour, minutes, timer and spot. No name, avatar or chat data leaves the browser, and students can switch sharing off in Stats. Without the URL nothing is sent.
+- **Anonymous Study Stats in Google Sheets**: When the build has `VITE_STATS_SHEET_URL` (a Google Apps Script web app, see [apps-script/README.md](apps-script/README.md)), finished sessions are also sent to a Google Sheet with only a random ID, the date and hour, minutes, timer and spot. No name, avatar or chat data is sent. Sharing is off until a student turns it on in Stats, next to a note of what is sent. Without the URL nothing is sent.
 - **How the stats and data work**: a research note on where every piece of data lives, why the browser keeps it instead of a database, the Google Sheets path, and the privacy findings: [docs/how-stats-and-data-work.md](docs/how-stats-and-data-work.md).
 
 ---
@@ -199,7 +199,7 @@ The Studyverse tech stack is segregated into distinct, modular layers:
 * **Tier 2 — Global WebRTC Cloud Mesh (`trystero` `0.27.0`)**:
   * Peer-to-peer data mesh over Port 443 WSS Nostr relays for zero-config global multiplayer.
 * **Tier 3 — Cloud MQTT WebSocket Relay (`paho-mqtt` `1.1.0` & `@types/paho-mqtt`)**:
-  * Public EMQX/HiveMQ WebSocket broker relay for reliable cross-network fallback.
+  * Public EMQX/HiveMQ WebSocket broker relay for reliable cross-network fallback. The brokers are shared, so every presence and chat message is sealed with AES-256-GCM on an opaque topic name before it leaves the browser ([`src/services/relayCrypto.ts`](src/services/relayCrypto.ts)).
 * **Tier 4 — Local Multi-Tab Sync (`BroadcastChannel` & WebStorage)**:
   * Zero-configuration same-device synchronization across multiple tabs and windows.
 

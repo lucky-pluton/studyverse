@@ -4,8 +4,11 @@
  * The browser posts them to a Google Apps Script web app (see apps-script/README.md), whose URL is
  * the VITE_STATS_SHEET_URL build variable; without it nothing is ever sent. Each row carries only a
  * random ID made in this browser (not the student's name, avatar or chat ID), the date and hour the
- * session started, its minutes, the timer and the study spot. Sharing is on for a new student and
- * can be switched off in Stats; the student's own history stays in their browser either way.
+ * session started, its minutes, the timer and the study spot.
+ *
+ * Sharing is off until the student turns it on in Stats, next to a note of exactly what is sent: a
+ * clear action of their own, as India's DPDP Act asks for consent. Sessions from before that are
+ * never sent. The student's own history stays in their browser either way.
  */
 const ENDPOINT = ((import.meta.env.VITE_STATS_SHEET_URL as string | undefined) || '').trim();
 const SHARE_KEY = 'studyverse_share_stats';
@@ -31,7 +34,8 @@ export const sharingAvailable = /^https:\/\/script\.google(usercontent)?\.com\//
 export function isSharingOn(): boolean {
   if (!sharingAvailable) return false;
   try {
-    return localStorage.getItem(SHARE_KEY) !== 'off';
+    // only an explicit 'on' counts; a new student shares nothing
+    return localStorage.getItem(SHARE_KEY) === 'on';
   } catch {
     return false;
   }

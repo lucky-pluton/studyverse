@@ -1,6 +1,7 @@
 # How Sahej-Shala shows stats and keeps data without a database of its own
 
-*Research note, November 2026. Describes the code on `main` as of commit `a7dd939`.*
+*Research note, November 2026. First written for commit `a7dd939`; updated after findings 1 and 2
+were fixed (sealed MQTT relay, opt-in sharing).*
 
 Sahej-Shala has no server code and no database. The site is a set of static files served by Vercel
 and GitHub Pages. Everything a student's study stats are made of is created, kept and worked out by
@@ -18,14 +19,14 @@ limits and risks are.
   allows per site. Unlike cookies, `localStorage` is never sent with page requests.
 - **Optional, anonymous central stats go to a Google Sheet the owner controls.** When the build is
   given an Apps Script address, each finished session is sent with a random ID, date, hour,
-  minutes, timer and spot. Nothing else is sent, and students can switch it off. Today the address
-  is not set, so nothing is sent.
-- **Live presence and chat pass through third-party relays.** They are not stored there, but while
-  they are live, anyone listening on the public MQTT topics can read names, avatars, spots, study
-  topics and chat. This is the most important privacy gap (finding 1).
-- **Two other things to act on:**
-  - Sharing is on by default. That is only right if the rows are truly anonymous (finding 2).
-  - Safari deletes a site's stored data after 7 days of not being used (finding 3).
+  minutes, timer and spot. Nothing else is sent. Sharing is off until the student turns it on
+  (fixed, finding 2). Today the address is not set, so nothing is sent.
+- **Live presence and chat pass through third-party relays without being stored there.** On the
+  public MQTT brokers every message is now sealed with AES-256-GCM on an opaque topic name, so the
+  brokers and anyone listening see only scrambled text (fixed, finding 1). The key has to ship in
+  the app's code, so this protects against outsiders and relays, not against people using the app.
+- **Still to act on:** Safari deletes a site's stored data after 7 days of not being used
+  (finding 3).
 
 ## 1. The picture
 
@@ -38,9 +39,9 @@ flowchart LR
     I --> UI["Stats → Your week<br/>Welcome card"]
     P[("sessionStorage<br/>this tab's profile")]
   end
-  S -- "finished session, anonymous<br/>(only if a Sheet URL is set and sharing is on)" --> A["Google Apps Script<br/>web app"]
+  S -- "finished session, anonymous<br/>(only if a Sheet URL is set and the student turned sharing on)" --> A["Google Apps Script<br/>web app"]
   A --> G[("Google Sheet<br/>Sessions + Summary")]
-  P -- "live presence and chat<br/>(not stored)" --> R["Public relays<br/>MQTT brokers, Nostr signalling,<br/>then browser-to-browser WebRTC"]
+  P -- "live presence and chat<br/>(sealed, not stored)" --> R["Public relays<br/>MQTT brokers, Nostr signalling,<br/>then browser-to-browser WebRTC"]
   R --> O["Other students' browsers"]
   H["Vercel / GitHub Pages"] -. "serve the static site only" .-> Device
 ```
@@ -56,9 +57,9 @@ flowchart LR
 | Random sharing ID | `localStorage` · `studyverse_anon_id` | This browser; the Sheet owner sees the ID only | Until **Clear history** makes a new one | The browser |
 | This tab's profile (name, avatar, seat, topic) | `sessionStorage` · `studyverse_session` | Only this tab | Until the tab closes | The browser |
 | Other students seen in the last 2 minutes | `localStorage` · `studyverse_peer_registry` | Other tabs on this device | Pruned after 2 minutes without a heartbeat | The browser |
-| Anonymous sessions (if switched on) | Google Sheet in the owner's Google account | The Sheet's owner and whoever they share it with | Until the owner deletes them | Google |
-| Live presence: name, gender, avatar, spot, seat, topic, status | Not stored. It passes through public MQTT brokers and Nostr relays, then goes browser to browser | Everyone in the app; also anyone subscribed to the public MQTT topic | Only while live | Nobody |
-| Chat messages | Not stored. Same transports as presence | Everyone in that spot; also anyone subscribed to the topic | Only while live | Nobody |
+| Anonymous sessions (only after the student turns sharing on) | Google Sheet in the owner's Google account | The Sheet's owner and whoever they share it with | Until the owner deletes them | Google |
+| Live presence: name, gender, avatar, spot, seat, topic, status | Not stored. It passes through public MQTT brokers (sealed) and Nostr relays (encrypted handshakes), then goes browser to browser | Everyone in the app. Relays and outsiders see only scrambled text | Only while live | Nobody |
+| Chat messages | Not stored. Same transports as presence | Everyone in that spot. Relays and outsiders see only scrambled text | Only while live | Nobody |
 | Page requests | Hosting providers' request logs | Vercel, GitHub | Under their own policies | The host |
 
 ## 3. How the stats are made and shown
@@ -157,8 +158,13 @@ The code is [`statsShareService.ts`](../src/services/statsShareService.ts) and
    4. adds the rest to the **Sessions** sheet.
 4. The **Summary** sheet totals them with formulas: students, sessions, hours, average length, and
    minutes by day, spot and hour.
-5. Sessions recorded while sharing is off are marked never to send. Without the URL the app sends
-   nothing and hides the switch. That is the state of both live sites today.
+5. **Sharing is off until the student turns it on.**
+   - The switch in Stats sits next to a note of exactly what is sent and that it is off by default,
+     so switching it on is an informed, clear action of the student's own.
+   - Sessions recorded while it is off are marked never to send. That includes every session from
+     before it was first switched on.
+   - Without the URL the app sends nothing and hides the switch. That is the state of both live sites
+     today.
 
 **What one row contains**
 
@@ -218,32 +224,55 @@ already exist:
 | Transport | What it does | Stores the data? | Who can read it in transit |
 | --- | --- | --- | --- |
 | Trystero (WebRTC) | Public Nostr relays only introduce browsers to each other. Those connection offers are encrypted with AES-256-GCM. The data then flows directly browser to browser, encrypted. | No, the relays only see encrypted handshakes | Only the browsers in the room |
-| Public MQTT brokers (`broker.emqx.io`, `broker.hivemq.com`) | Fallback transport on the topics `studyverse/global/v2/presence` and `studyverse/global/v2/chat/<spot>` | No. Messages are sent with QoS 0 and are not retained | **Anyone who subscribes to those topics** |
+| Public MQTT brokers (`broker.emqx.io`, `broker.hivemq.com`) | Fallback transport. Every message is sealed with AES-256-GCM on an opaque topic (`sh3/…`), one topic and key per channel | No. Messages are sent with QoS 0 and are not retained | Only the app. The brokers and anyone subscribed see scrambled text |
 | `BroadcastChannel` and `localStorage` | Between tabs on the same device | Only the 2-minute peer list | The same device |
-| Supabase Realtime | Optional. Used only if the build has Supabase keys, or a student enters a Supabase project in the Connection window | Presence only | Whoever owns that Supabase project |
+| Supabase Realtime | Optional. Used only if the build has Supabase keys, or a student enters a Supabase project in the Connection window | Presence and room chat | Whoever owns that Supabase project |
 
 The GitHub repository has no Supabase secrets, so the GitHub Pages build does not use Supabase. The
 Vercel project's settings were not checked for this note.
 
-The MQTT row matters. HiveMQ describes its public broker as shared and not meant for private data. The
-messages are plain JSON on fixed, guessable topics, so anyone running an MQTT client can watch names,
-avatars, spots, study topics and chat while they happen. They are not kept, but they are not private
-either.
+**How the MQTT relay is sealed** ([`relayCrypto.ts`](../src/services/relayCrypto.ts))
+
+HiveMQ describes its public broker as shared and not meant for private data. Until this fix, presence
+and chat went there as plain JSON on fixed, readable topics. A test listener on both brokers saw live
+plain-text traffic on those old topics. Now:
+
+- **Sealed messages:** every message is sealed with AES-256-GCM before it leaves the browser. Each
+  message gets a fresh random 12-byte IV.
+- **One key per channel:** keys are derived with HKDF, so presence and each room's chat have their own.
+- **Opaque topic names:** names like `sh3/1f4731c52c72bb` don't say whether a channel is presence or
+  which room it is.
+- **Bound to the topic:** the topic is part of the seal, so a message copied into another room's
+  topic does not open.
+- **Random connection IDs:** the IDs the brokers see no longer contain the student's session ID.
+- **Secure pages only:** without the browser's crypto (`https` or `localhost`), the app does not use
+  MQTT at all.
+
+This was tested with two students who had WebRTC switched off, so MQTT was the only way between them,
+and a listener subscribed to everything under `sh3/` on both brokers:
+- Chat and presence still arrived.
+- The listener saw only sealed text.
+- That text opened back to the right messages only with the app's key and on its own topic.
+
+**The limit.** With no server of its own, the app has to carry the key in its code, as Trystero
+derives its handshake key from the app ID. Someone who studies the code can rebuild the key. They
+could equally just open the app and see the campus and its chat. So this keeps presence and chat
+private from the relays and from outsiders, not from people using the app. Chat in a spot is
+visible to everyone in that spot by design. It is not saved anywhere.
 
 ## 7. Findings and recommendations
 
-1. **Presence and chat are readable on public MQTT brokers (high).**
-   - *Option A:* encrypt the MQTT messages with a key shared only inside the app, as Trystero already
-     does for its handshakes.
-   - *Option B:* move the fallback to a private broker or to Supabase Realtime.
-   - *Option C:* drop MQTT and keep Trystero alone.
-   - Until one of these is done, tell students in the app that chat is public.
-2. **"On by default" fits only truly anonymous data (high if the rows count as personal data).**
+1. **Presence and chat were readable on public MQTT brokers (high). Fixed.**
+   - Fixed by option A: every MQTT message is sealed with AES-256-GCM on an opaque topic (section 6).
+   - Still possible if more is ever needed:
+     - *Option B:* move the fallback to a private broker or to Supabase Realtime.
+     - *Option C:* drop MQTT and keep Trystero alone, at the cost of reaching fewer networks.
+2. **"On by default" fits only truly anonymous data (high if the rows count as personal data). Fixed.**
    - The DPDP Act's section 6(1) asks for consent that is free, specific, informed, unconditional
      and unambiguous, given by a clear affirmative action. Inaction does not count.
-   - If the Sheet rows are treated as pseudonymous personal data, switch sharing to **off until the
-     student turns it on**, with the one-line notice as the request.
-   - Either way: keep **Sessions** private and publish only **Summary** totals.
+   - Sharing is now **off until the student turns it on**, next to a note of what is sent. Sessions
+     from before that are never sent.
+   - Still worth doing: keep **Sessions** private and publish only **Summary** totals.
 3. **Safari's 7-day deletion (medium).** Suggest **Add to Home Screen** to Safari users, since home
    screen web apps are exempt. A one-line hint in Stats would also stop the loss being a surprise.
 4. **Two site addresses mean two histories (low).** Choose one public address, for example the Vercel

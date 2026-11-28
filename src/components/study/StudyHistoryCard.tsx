@@ -139,18 +139,22 @@ export const StudyHistoryCard: React.FC<StudyHistoryCardProps> = ({ variant }) =
           )}
         </div>
 
-        {/* anonymous sharing with the project's Google Sheet, only in builds that have one */}
+        {/* anonymous sharing with the project's Google Sheet: off until the student turns it on, next to what is sent */}
         {variant === 'panel' && sharingAvailable && (
           <div className="flex items-center justify-between gap-3">
             <p className="text-[10px] text-[#716353] flex items-start gap-1">
               <Share2 className="w-3 h-3 shrink-0 mt-px" />
-              <span>Share anonymous session totals (no name, a random ID only) to help improve Sahej-Shala.</span>
+              <span>
+                <span className="font-semibold text-[#524436]">Help improve Sahej-Shala.</span> When on, each finished session is
+                sent to the project&apos;s Google Sheet with a random ID, date, hour, minutes, timer and spot, never your name.
+                Off unless you turn it on; turn it off any time.
+              </span>
             </p>
             <button
               type="button"
               role="switch"
               aria-checked={sharing}
-              aria-label="Share anonymous session totals"
+              aria-label="Share anonymous study sessions with the project's Google Sheet"
               data-testid="share-stats-switch"
               onClick={() => setSharingOn(!sharing)}
               className={`relative w-9 h-5 rounded-full shrink-0 transition-colors cursor-pointer ${sharing ? 'bg-[#2d5a43]' : 'bg-[#cfc4b6]'}`}

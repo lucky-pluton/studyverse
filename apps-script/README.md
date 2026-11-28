@@ -10,8 +10,10 @@ campus is used as a whole. Nothing personal is sent:
 | Session ID (random), date, hour it started | Exact start and end times |
 | Minutes, timer (focus or stopwatch), study spot | Seat, study topic, presence or chat IDs |
 
-Sharing is on for a new student and can be switched off in **Stats → Your week**. Sessions recorded
-while it is off are never sent. **Clear history** deletes the local history and starts a new random
+Sharing is **off until the student turns it on** in **Stats → Your week**, next to a note of exactly
+what is sent. Switching it on is the student's own clear action, the kind of consent India's DPDP Act
+asks for. They can switch it off again at any time. Sessions recorded while it is off are never sent,
+including ones from before it was first switched on. **Clear history** deletes the local history and starts a new random
 ID, so later rows cannot be linked to earlier ones.
 
 ```
